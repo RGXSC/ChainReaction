@@ -1,0 +1,101 @@
+# CHAIN REACTION — a supply chain experience
+
+Le beer game (l'effet « coup de fouet », *bullwhip effect*) pour les supply chains du luxe, en multijoueur en ligne. Même architecture et même allure que **Sold Out** : site statique sur Firebase (Hosting + Authentication + Firestore), plan gratuit Spark, aucune Cloud Function.
+
+## Le jeu
+
+- **Une chaîne, quatre maillons** : par exemple atelier → entrepôt central → hub régional → boutique, puis les clients. Chaque maillon est joué par **une personne sur son propre ordinateur**, ou par **l'ordinateur**.
+- **Chaque semaine** : la marchandise arrive, une commande arrive, on expédie ce qu'on peut, puis on **commande** au maillon précédent. C'est la seule décision.
+- **Information cachée** : chacun ne voit que son maillon — ni le stock des autres, ni ce que les clients achètent (sauf la boutique). Pas de communication : le seul message est la commande.
+- **Délais** : une commande met *n* semaines à atteindre le fournisseur (délai d'information), la marchandise met *n* semaines à arriver (production, transport).
+- **Objectif** : le coût total le plus bas **pour toute la chaîne** (stock + retards, ou ventes perdues en boutique).
+
+## Ce que fait la version en ligne
+
+- **Matchs, chaînes, sièges.** L'admin crée un match : nombre de chaînes, produit, durée. Chaque chaîne prend une ville, chaque siège un numéro de maillon : `LIMA-1` (le fabricant) à `LIMA-4` (la boutique), tapé `lima4`. Chaque siège reçoit un **lien** qui le connecte directement, et un mot de passe (une couleur ou une matière + deux chiffres, ex. `cedar38`). *Seat cards* imprime une carte par siège (8 par A4).
+- **Produits et paramètres.** Six préréglages : maroquinerie, champagne, parfum, horlogerie, joaillerie, et le beer game classique. Pour chaque chaîne, tout se règle : noms des maillons, unité, devise, délais de commande, temps de production et de transport, coût du stock et du retard par maillon, stock de départ, flux de départ, ventes perdues ou clients qui attendent en boutique, demande des clients (palier, saison, lancement, ou semaine par semaine), et l'histoire racontée au débrief. Les paramètres sont **verrouillés dès que la chaîne a commencé** (toutes les pages rejouent les mêmes semaines) : *Restart* pour les changer.
+- **L'ordinateur.** La case *Computer* d'un siège le confie à un robot qui commande comme un joueur typique (le modèle de J. Sterman, 1989 : il lisse la demande, corrige son stock et ne compte qu'une partie de ce qui est déjà en route). Chaque robot a son tempérament. Pour un siège vide, ou un joueur qui doit partir ; décocher rend le siège à son joueur, l'historique est conservé. Une chaîne **entièrement jouée par l'ordinateur** avance au rythme de la chaîne la plus avancée : une chaîne de démonstration.
+- **Rythme.** Dans une chaîne, les quatre maillons s'attendent toujours : une semaine s'ouvre quand les quatre ont commandé la précédente. Entre les chaînes, comme dans Sold Out : *Others wait* décoché (par défaut), chaque chaîne va à son rythme ; coché sur une chaîne, toute la salle l'attend. *Pause at the end of week N*, *Resume*, *Open week N+1 anyway*.
+- **Reconnexion et réseau.** Un joueur qui recharge la page, change d'ordinateur ou perd le wifi reprend où il en était. Une commande passée sans réseau reste sur l'ordinateur et part dès que le réseau revient (bandeau rouge en attendant). Deux écrans sur le même siège : la première commande de la semaine l'emporte.
+- **Résultats côté admin.** Les joueurs voient leur maillon et leur coût. Le reste de la chaîne leur est montré quand l'admin clique *Show the players the whole chain* : sur leur écran de fin, ce que les clients ont vraiment acheté, ce que chaque maillon a commandé, le coût de chaque maillon.
+- **Écran live.** À projeter : le coût de chaque chaîne, semaine après semaine (aux semaines closes par toutes les chaînes pour le classement). *Show the waves* : une courbe par chaîne, demande des clients et commandes des quatre maillons — la vague. Il bascule seul quand l'admin révèle la chaîne aux joueurs.
+- **Débrief en 5 étapes**, chaîne par chaîne : 1. ce que les clients ont acheté (caché jusqu'à ce que la salle ait deviné), 2. ce que chaque maillon a commandé, avec l'amplification, 3. stock et retards, 4. la facture, maillon par maillon, à côté de deux références (joueurs typiques, joueurs calmes), 5. pourquoi, et les leviers rejoués par les robots (compter ce qui est en route, partager les ventes de la boutique, délais de commande courts, production et transport plus rapides). Export CSV de toutes les semaines.
+- **Entraînement seul** : `play.html?solo`, un maillon pour soi, l'ordinateur joue les trois autres, sans compte ni réseau.
+
+## Les pages
+
+| Page | Pour qui | Rôle |
+|---|---|---|
+| `/` (`index.html`) | tous | accueil |
+| `/play` | joueurs | le jeu : lien, ou code + mot de passe ; `?solo` pour s'entraîner seul |
+| `/admin` | admins | matchs, chaînes, sièges, paramètres, ordinateur, départ / pause / reprise / secours, révélation, résultats, cartes ; comptes admins pour le super admin |
+| `/live?m=…` | admin → vidéoprojecteur | écran live (ouvert depuis la console) |
+| `/debrief?m=…` | admin | le débrief en 5 étapes, export CSV |
+
+## Mise en route (une fois)
+
+1. **Créer le projet** sur <https://console.firebase.google.com> → *Ajouter un projet* (ex. `chain-reaction-lvmh`). Le plan gratuit Spark suffit.
+2. **Ajouter une application Web** (icône `</>`). Copier l'objet `firebaseConfig` dans `public/js/config.js`, et l'identifiant du projet dans `.firebaserc`. Ces valeurs ne sont pas secrètes : ce sont les règles de sécurité qui protègent les données. Dans le même fichier, `PUBLIC_HOST` (ex. `chain-reaction-lvmh.web.app`) et `PROJECT_HOSTS` donnent l'adresse courte imprimée sur les cartes.
+3. **Authentication** → *Méthode de connexion* → activer **E-mail/Mot de passe** et **Anonyme**.
+4. **Firestore Database** → *Créer une base* en mode production, dans une région européenne (ex. `eur3` ou `europe-west9` Paris). Onglet **Règles** → coller `firestore.rules` → *Publier*.
+5. **Mise en ligne** :
+   - **depuis GitHub (recommandé)** : sur un poste avec Node, `npx firebase-tools login` puis `npx firebase-tools init hosting:github` dans le dossier. L'outil crée une clé de service et l'ajoute comme secret du dépôt. Renommer ou recopier ce secret en `FIREBASE_SERVICE_ACCOUNT`, et ajouter une **variable** `FIREBASE_PROJECT_ID` (Settings → Secrets and variables → Actions). Ensuite, chaque push sur `main` publie le site (`.github/workflows/deploy.yml`) ;
+   - **à la main** : `npx firebase-tools deploy --only hosting,firestore:rules`.
+6. **Premier lancement, tout de suite après la mise en ligne** : ouvrir `https://<projet>.web.app/admin`. L'écran « First-time setup » crée le compte **super admin** (un identifiant simple comme `roberto` suffit). Il n'apparaît qu'une fois : n'importe qui pourrait le faire avant vous.
+7. **Vérifier les règles** avec un petit match de test : un siège avec un mauvais mot de passe doit être refusé, un admin ne doit voir que ses matchs, un joueur ne doit pas pouvoir commander pour un autre maillon. Elles n'ont pas pu être testées automatiquement ici (pas d'émulateur Firestore dans l'environnement de construction). Si la console signale une erreur en publiant `firestore.rules`, me la copier.
+
+Les règles Firestore ne sont pas publiées par l'action GitHub : après une modification de `firestore.rules`, les recoller dans la console ou lancer `firebase deploy --only firestore:rules`.
+
+## Déroulé d'une session
+
+1. **Avant.** `/admin` → *New match* : nom, nombre de chaînes, semaines (36 par défaut, cachées aux joueurs), produit, sièges joués par l'ordinateur dans chaque chaîne (pour un nombre de joueurs qui n'est pas un multiple de 4), admins du match. *Parameters…* sur une chaîne pour ajuster ses réglages (ou les appliquer à toutes les chaînes qui n'ont pas commencé). *Copy all seat links* (à coller dans un mail ou un chat) ou *Seat cards* (à imprimer).
+2. **Accueil.** Chaque joueur ouvre son lien (ou `/play` avec code et mot de passe), lit le briefing — son maillon, ses délais, ses coûts, la règle du silence —, peut donner son prénom (vu par l'admin seulement) et joue la semaine 1 à son rythme. La console montre qui est connecté.
+3. **Départ.** *Start the game* : la semaine 2 s'ouvre dans chaque chaîne dès que ses quatre maillons ont commandé la semaine 1.
+4. **Pendant.** La console montre, pour chaque chaîne, la semaine et les maillons attendus (lignes surlignées). Si un siège bloque : *Play* pour commander à sa place, ou *Computer* pour le confier à l'ordinateur. *Pause at the end of week N* pour arrêter tout le monde à la fin d'une semaine (par exemple pour faire parler la salle), puis *Resume*.
+5. **Écran live.** *Live screen* dans un nouvel onglet, en plein écran (⛶) : les coûts des chaînes. Garder *Show the waves* pour la fin.
+6. **Fin.** Après la dernière semaine, chaque joueur voit son coût, sans savoir ce qui s'est passé ailleurs. Demander à la salle ce que les clients ont acheté, selon elle. Puis *Show the players the whole chain* (l'écran live passe aux vagues) et *Debrief* pour les 5 étapes.
+
+## Les préréglages (à valider)
+
+Coûts par unité et par semaine ; avec ventes perdues, le coût de rupture de la boutique est par vente perdue. Délais en semaines, du fabricant à la boutique.
+
+| Produit | Maillons | Délais de commande | Production / transport | Stock | Retard | Boutique | Demande |
+|---|---|---|---|---|---|---|---|
+| Maroquinerie | Atelier, Entrepôt central, Hub régional, Boutique | 1, 1, 1, 1 | 6, 1, 2, 1 | 3 € (4 € en boutique) | 8 € (15 €) | les clients attendent | palier 4 → 8 en semaine 5 |
+| Champagne | Caves, Entrepôt de la Maison, Importateur, Caviste | 1, 1, 2, 1 | 3, 1, 4, 1 | 1 € (1,5 €) | 3 € (12 € par vente perdue) | ventes perdues | fêtes : 4 → 10 → 4, semaines 9 à 18 |
+| Parfum | Usine, Centre de distribution, Distributeur, Parfumerie | 1, 1, 1, 1 | 2, 1, 2, 1 | 1 € | 2 € (10 € par vente perdue) | ventes perdues | lancement : 12 pendant 4 semaines, puis 8 |
+| Horlogerie | Manufacture, Entrepôt central, Hub régional, Boutique | 2, 1, 1, 1 | 8, 1, 2, 1 | 8 € (10 €) | 12 € (20 €) | les clients attendent | palier 4 → 6 en semaine 5 |
+| Joaillerie | Atelier, Entrepôt central, Hub régional, Boutique | 1, 1, 1, 1 | 5, 1, 2, 1 | 10 € (12 €) | 12 € (25 €) | les clients attendent | Saint-Valentin, fête des mères, fêtes de fin d'année |
+| Beer game classique | Brasserie, Distributeur, Grossiste, Détaillant | 1, 2, 2, 2 | 2, 2, 2, 2 | 0,5 pt | 1 pt | les clients attendent | palier 4 → 8 en semaine 5 |
+
+Partout : 12 unités en stock au départ, un flux de 4 par semaine. Les valeurs sont dans `PRODUCTS`, en tête de `public/js/engine.js`.
+
+## Limites du plan gratuit (Spark)
+
+Le quota qui compte : 50 000 lectures et 20 000 écritures Firestore par jour (remis à zéro vers 9 h à Paris). Un joueur écoute trois documents (le match, sa chaîne, les commandes de sa chaîne) et l'horloge de la salle seulement quand la salle attend une chaîne. Ordre de grandeur pour 36 semaines : environ 600 lectures par chaîne, plus la console, l'écran live et le débrief (chacun environ 150 lectures par chaîne). 10 chaînes ≈ 12 000 lectures. Au-delà, ou pour plusieurs grosses sessions le même jour, passer au plan **Blaze** avec une alerte de budget.
+
+Autres limites : 100 créations de comptes anonymes par heure et par adresse IP (chaque onglet de joueur en crée un) ; un réseau d'entreprise qui bloque `*.googleapis.com` empêche le jeu en ligne (tester sur place avant la session).
+
+## Mode démo local
+
+Tant que `public/js/config.js` contient `PASTE-…`, toutes les pages tournent en **mode local** : le match vit dans le navigateur, et plusieurs onglets du même navigateur jouent ensemble (chaque onglet = un siège). Utile pour une démo sur un poste ou pour tester. Sur un site configuré, `?backend=local` force ce mode.
+
+## Bon à savoir
+
+- **L'état du jeu n'est jamais stocké** : seules les commandes le sont. Chaque page rejoue la chaîne à partir des commandes, avec le même moteur (`public/js/engine.js`), y compris les commandes des robots (tirées d'une graine). **Ne rien pousser sur `main` pendant une session** : chaque push publie immédiatement, et une page rechargée calculerait avec une autre version.
+- **Mots de passe des sièges** : stockés en clair et lisibles par les admins du match, pour pouvoir réimprimer les cartes. Le lien d'un siège contient le mot de passe : à donner au joueur, pas à projeter.
+- **Un joueur curieux** pourrait lire les commandes des autres maillons avec les outils de développement du navigateur. Pour un jeu de formation, c'est acceptable.
+- **Premier compte super admin** : à créer juste après avoir publié les règles. Un identifiant sans `@` (ex. `marie`) devient `marie@chainreaction.local` pour Firebase, sans boîte mail : pas de « mot de passe oublié », le super admin retire l'accès et renomme la personne.
+- **Un siège sur deux écrans** : la première commande de la semaine l'emporte, l'autre écran la reprend.
+
+## Développement
+
+- `public/js/engine.js` : le moteur (simulation, préréglages, demande, robots, statistiques). Pur, testable sous Node.
+- `public/js/play.js` : la page du joueur (en ligne et entraînement). `public/admin.html`, `live.html`, `debrief.html` : les pages de l'animateur ; `public/js/room.js` calcule où en est chaque chaîne pour elles.
+- `public/js/store.js` : tout accès aux données (backend Firestore ou local, même interface), repris de Sold Out. `public/js/match.js` : chemins, codes, horloge de la salle.
+- **Tests** : `node tests/engine.test.mjs` (moteur, et un tableau des préréglages joués par des robots), `python3 tests/e2e.py` (Playwright, backend local : un match complet — super admin, trois chaînes dont une jouée par l'ordinateur, rythme, pause, attente de la salle, secours, siège confié à l'ordinateur puis rendu, coupure réseau, rechargement, deux écrans, révélation, écran live, débrief, CSV, redémarrage et suppression d'une chaîne, entraînement seul). Captures dans `tests/out/`.
+- **SDK Firebase** embarqué dans `public/vendor/firebase.js` (sans CDN), version fixée dans `package.json` : `npm install && npm run build:vendor`.
+
+## Origine
+
+Les règles sont celles du beer game classique (MIT, années 1960 ; J. Sterman, *Modeling managerial behavior*, 1989). Le code est entièrement nouveau, construit sur la base de Sold Out.

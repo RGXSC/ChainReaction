@@ -1,0 +1,30 @@
+# Deploys public/ to Firebase Hosting on every push to main.
+# Needs, in the GitHub repo settings > Secrets and variables > Actions:
+#   secret   FIREBASE_SERVICE_ACCOUNT   (JSON key, see README, "Mise en route")
+#   variable FIREBASE_PROJECT_ID        (the Firebase project id)
+# Until both exist the job skips the deploy instead of failing.
+name: Deploy to Firebase Hosting
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is Firebase set up?
+        id: chk
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          if [ -n "$SA" ] && [ -n "$PID" ]; then echo "ok=1" >> "$GITHUB_OUTPUT";
+          else echo "::notice::FIREBASE_SERVICE_ACCOUNT or FIREBASE_PROJECT_ID is not set yet - deploy skipped"; fi
+      - if: steps.chk.outputs.ok == '1'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          channelId: live
+          projectId: ${{ vars.FIREBASE_PROJECT_ID }}

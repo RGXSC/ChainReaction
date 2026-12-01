@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chain Reaction — live</title>
+<style>
+  /* Built for a projector: dark ground, sizes in vw so a 1280x720 beamer
+     and a 4K screen show the same page. */
+  :root{ --bg:#0e1f3c; --panel:#152a4d; --line:#26406b; --ink:#f6f3ec; --soft:#a9b6cc; --gold:#d4a017; --good:#5fc28f; --bad:#e2705a; }
+  *{ box-sizing:border-box; }
+  html, body{ margin:0; height:100%; }
+  body{ background:var(--bg); color:var(--ink); font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        font-size:max(14px, 1.05vw); overflow:hidden; }
+  .hidden{ display:none !important; }
+  .screen{ height:100vh; display:grid; grid-template-rows:auto 1fr auto; padding:2.2vh 2.4vw; gap:2vh; }
+  header{ display:flex; align-items:flex-end; gap:2vw; }
+  .brand{ font-weight:900; letter-spacing:.3em; font-size:1.1em; color:var(--gold); }
+  .brand small{ display:block; letter-spacing:.04em; font-weight:500; color:var(--soft); font-size:.8em; margin-top:.3em; }
+  .mname{ font-size:1.5em; font-weight:800; }
+  .sp{ flex:1; }
+  .week{ text-align:right; line-height:1; }
+  .week .n{ font-size:5.2vw; font-weight:900; font-variant-numeric:tabular-nums; }
+  .week .of{ font-size:1.6vw; color:var(--soft); font-weight:700; }
+  .week .lab{ font-size:.8em; letter-spacing:.2em; text-transform:uppercase; color:var(--soft); margin-bottom:.4em; }
+  .modes{ position:fixed; bottom:1.6vh; right:2.4vw; display:flex; gap:6px; opacity:.35; transition:opacity .2s; z-index:5; }
+  .modes:hover, .modes:focus-within{ opacity:1; }
+  .modes button{ font:inherit; font-size:13px; font-weight:700; padding:6px 12px; border-radius:8px; cursor:pointer;
+                 background:transparent; color:var(--ink); border:1.5px solid var(--line); }
+  .modes button.on{ background:var(--gold); border-color:var(--gold); color:#1a1205; }
+  .modes.ready{ opacity:1; }
+  .modes.ready #b-waves{ background:var(--gold); border-color:var(--gold); color:#1a1205; }
+  main{ display:grid; grid-template-columns:minmax(0, 1.1fr) minmax(0, 1fr); gap:2vw; min-height:0; }
+  .panel{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:1.6vh 1.4vw; min-height:0; display:flex; flex-direction:column; }
+  .panel h2{ margin:0 0 1.2vh; font-size:.85em; letter-spacing:.2em; text-transform:uppercase; color:var(--soft); font-weight:800; }
+  .rows{ display:flex; flex-direction:column; gap:1.1vh; flex:1; min-height:0; overflow:hidden; }
+  .rows.cols{ display:grid; grid-template-columns:1fr 1fr; grid-auto-rows:min-content; column-gap:2vw; }
+  .row{ display:grid; grid-template-columns:2em minmax(6em, 11em) minmax(0, 1fr) 6.5em; gap:1vw; align-items:center; }
+  .rk{ font-size:1.3em; font-weight:900; color:var(--soft); text-align:right; font-variant-numeric:tabular-nums; }
+  .tn{ font-weight:800; font-size:1.15em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tn small{ display:block; font-weight:600; font-size:.68em; color:var(--soft); }
+  .bars{ position:relative; height:2.1em; display:flex; border-radius:4px; overflow:hidden; }
+  .bars i{ display:block; height:100%; border-radius:4px; transition:width .8s ease; }
+  .val{ text-align:right; font-weight:900; font-size:1.2em; font-variant-numeric:tabular-nums; }
+  .val small{ display:block; font-size:.6em; font-weight:700; color:var(--soft); }
+  .legend{ display:flex; gap:1.4vw; font-size:.8em; color:var(--soft); margin-top:1vh; flex-wrap:wrap; }
+  .legend b{ display:inline-block; width:.9em; height:.9em; border-radius:3px; vertical-align:-.1em; margin-right:.4em; }
+  #chartbox{ flex:1; min-height:0; }
+  footer{ display:flex; align-items:center; gap:1.4vw; flex-wrap:wrap; font-size:.95em; padding-right:22vw; }
+  .status{ font-weight:800; font-size:1.1em; }
+  .status.paused{ color:var(--gold); }
+  .tdots{ display:flex; gap:.8vw; flex-wrap:wrap; }
+  .tdot{ display:flex; align-items:center; gap:.35em; color:var(--soft); font-weight:700; font-size:.85em; }
+  .tdot i{ width:.8em; height:.8em; border-radius:50%; border:2px solid var(--soft); }
+  .tdot.done i{ background:var(--good); border-color:var(--good); }
+  .tdot.done{ color:var(--ink); }
+  .center{ height:100vh; display:flex; align-items:center; justify-content:center; text-align:center; padding:4vw; }
+  .center a{ color:var(--gold); }
+  /* the waves: one small chart per chain */
+  #v-waves main{ display:block; overflow:hidden; }
+  .grid{ display:grid; gap:1.4vw; height:100%; }
+  .wave{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:1.2vh 1vw; min-height:0; display:flex; flex-direction:column; }
+  .wave h3{ margin:0 0 .6vh; font-size:1em; display:flex; justify-content:space-between; gap:1em; }
+  .wave h3 small{ color:var(--soft); font-weight:700; }
+  .wave .c{ flex:1; min-height:0; }
+  .crchart-legend{ display:none; }
+</style>
+</head>
+<body>
+<div id="v-msg" class="center"><div><div class="brand">CHAIN REACTION</div><p id="msg" style="font-size:1.4em;">Connecting…</p></div></div>
+
+<div id="v-live" class="screen hidden">
+  <header>
+    <div><div class="brand">CHAIN REACTION<small>a supply chain experience</small></div></div>
+    <div class="mname" id="mname"></div>
+    <div class="sp"></div>
+    <div class="week"><div class="lab" id="weeklab">Week closed by every chain</div><span class="n" id="wk">0</span><span class="of" id="wkof"></span></div>
+  </header>
+  <main>
+    <section class="panel"><h2 id="lefttitle">Chain cost so far</h2><div class="rows" id="rows"></div><div class="legend" id="legend"></div></section>
+    <section class="panel"><h2>Chain cost, week after week</h2><div id="chartbox"></div><div class="legend" id="clegend"></div></section>
+  </main>
+  <footer><span class="status" id="status"></span><span class="tdots" id="tdots"></span></footer>
+</div>
+
+<div id="v-waves" class="screen hidden">
+  <header>
+    <div><div class="brand">CHAIN REACTION<small>a supply chain experience</small></div></div>
+    <div class="mname">What everyone ordered</div>
+    <div class="sp"></div>
+    <div class="legend" id="wlegend" style="font-size:1em;"></div>
+  </header>
+  <main><div class="grid" id="wgrid"></div></main>
+  <footer><span class="status">Dashed: what the customers really bought. Each line: what a link ordered from the one before it.</span></footer>
+</div>
+
+<div class="modes" id="modes">
+  <button type="button" id="b-waves">Show the waves</button>
+  <button type="button" id="b-fs" title="Full screen">⛶</button>
+</div>
+
+<script type="module">
+import * as S from './js/store.js';
+import { P, weeksOf, openWeek, syncedWeek, esc, fmt } from './js/match.js';
+import { LINKS, normalize, simulate, stats, money } from './js/engine.js';
+import { mountChart, LINK_COLORS, DEMAND_COLOR } from './js/chart.js';
+import { roomInfo } from './js/room.js';
+
+/* chain colours: the dataviz reference categorical palette, dark steps, in fixed order */
+const CHAIN_COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+const $ = (id) => document.getElementById(id);
+const m = new URLSearchParams(location.search).get('m');
+let M = null, chains = [], orders = {}, clock = null;
+let waves = false, wasRevealed = null, costChart = null, waveCharts = [];
+
+function msg(t){ $('msg').innerHTML = t; $('v-msg').classList.remove('hidden'); $('v-live').classList.add('hidden'); $('v-waves').classList.add('hidden'); }
+
+async function boot(){
+  if(!m){ msg('No match chosen — open the live screen from the <a href="admin.html">facilitator page</a>.'); return; }
+  await S.ready({ persistence:'local' });
+  S.onAuth((u) => {
+    if(!u || u.anon){ msg('Sign in on the <a href="admin.html' + location.search + '">facilitator page</a> first, then reload.'); return; }
+    S.watchDoc(P.match(m), (d) => { if(!d){ msg('This match no longer exists.'); return; } M = d; draw(); }, (e) => msg(S.explain(e)));
+    S.watchCol(P.chains(m), (l) => { chains = l.sort((a, b) => (a.data.order || 0) - (b.data.order || 0)); draw(); });
+    S.watchCol(P.ordersAll(m), (l) => { orders = {}; l.forEach((x) => { orders[x.id] = x.data; }); draw(); });
+    S.watchDoc(P.clock(m), (d) => { clock = d; draw(); });
+  });
+}
+$('b-waves').onclick = () => { waves = !waves; draw(); };
+$('b-fs').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); };
+window.addEventListener('resize', () => { if(M) draw(true); });
+
+function info(){
+  return roomInfo(m, M, chains, orders).map((x, i) => Object.assign(x, {
+    color:i < CHAIN_COLORS.length ? CHAIN_COLORS[i] : '#6b7fa3', wait:!!(clock && clock.wait && clock.wait[x.id]) }));
+}
+let lastKey = '';
+function draw(force){
+  if(!M) return;
+  const W = weeksOf(M);
+  const I = info();
+  const finished = I.length > 0 && I.every((x) => x.closed >= W);
+  if(wasRevealed !== null && !wasRevealed && M.revealed) waves = true;
+  wasRevealed = !!M.revealed;
+  $('b-waves').textContent = waves ? 'Back to the costs' : 'Show the waves';
+  $('b-waves').classList.toggle('on', waves);
+  $('modes').classList.toggle('ready', finished && !waves);
+  $('v-msg').classList.add('hidden');
+  $('v-live').classList.toggle('hidden', waves);
+  $('v-waves').classList.toggle('hidden', !waves);
+  const key = JSON.stringify([waves, W, I.map((x) => [x.c.id, x.c.data.name, x.closed, x.sim.known, x.wait]), M.paused, M.holdWeek, M.started]);
+  if(key === lastKey && !force) return;
+  lastKey = key;
+  if(waves) drawWaves(I, W); else drawLive(I, W, finished);
+}
+
+function drawLive(I, W, finished){
+  const common = I.length ? Math.min(...I.map((x) => x.closed)) : 0;
+  $('mname').textContent = M.name || '';
+  $('wk').textContent = common;
+  $('wkof').textContent = M.showWeeks || finished ? ' / ' + W : '';
+  $('weeklab').textContent = finished ? 'Game complete' : 'Week closed by every chain';
+  /* the bars: each chain's cost at the week every chain has closed, split by link */
+  const data = I.map((x) => ({ x, st:stats(x.sim, common) })).sort((a, b) => a.st.total - b.st.total);
+  const max = Math.max(1, ...data.map((d) => d.st.total));
+  const rows = $('rows');
+  rows.classList.toggle('cols', data.length > 8);
+  rows.style.fontSize = data.length <= 6 ? '1em' : data.length <= 8 ? '.86em' : data.length <= 14 ? '.82em' : '.7em';
+  $('lefttitle').textContent = common ? 'Chain cost at week ' + common + ' — lower is better' : 'Chain cost so far';
+  rows.innerHTML = data.map((d, i) => '<div class="row"><div class="rk">' + (i + 1) + '</div>'
+    + '<div class="tn">' + esc(d.x.c.data.name) + '<small>' + esc(d.x.p.label) + (d.x.closed > common ? ' · at week ' + d.x.closed : '') + '</small></div>'
+    + '<div class="bars"><i style="width:' + (d.st.total / max * 100) + '%;background:' + d.x.color + '"></i></div>'
+    + '<div class="val">' + esc(money(d.st.total, d.x.p)) + '</div></div>').join('');
+  $('legend').innerHTML = '<span>cost of stock and backlog, the four links together</span>';
+  /* the lines: cumulative cost of each chain, up to the week it has closed */
+  const series = I.map((x) => {
+    const v = [undefined]; let cum = 0;
+    for(let w = 1; w <= x.closed; w++){ cum += x.sim.links.reduce((s, l) => s + l.cost[w], 0); v.push(cum); }
+    return { name:x.c.data.name, color:x.color, values:v, width:2.5 };
+  });
+  if(costChart) costChart.destroy();
+  const box = $('chartbox');
+  costChart = mountChart(box, { theme:'dark', weeks:W, upTo:Math.max(1, ...I.map((x) => x.closed)), height:Math.max(200, box.clientHeight - 10),
+    series, legend:false, fmt:(v) => money(v, I[0] ? I[0].p : null) });
+  $('clegend').innerHTML = I.map((x) => '<span><b style="background:' + x.color + '"></b>' + esc(x.c.data.name) + '</span>').join('');
+  /* footer: where the room is */
+  const st = $('status'); st.className = 'status';
+  const open = openWeek(M, I.map((x) => ({ id:x.c.id, data:{ weekDone:x.closed, active:x.wait } })));
+  if(!M.started) st.textContent = 'Week 1 — every seat discovers the board';
+  else if(finished) st.textContent = 'Game complete';
+  else if(M.paused){ st.textContent = 'Paused at the end of week ' + M.holdWeek; st.className = 'status paused'; }
+  else st.textContent = M.waitAny ? 'Week ' + open + ' in play' : 'Each chain at its own pace';
+  $('tdots').innerHTML = I.map((x) => '<span class="tdot' + (x.closed >= W ? ' done' : '') + '"><i></i>' + esc(x.c.data.name)
+    + ' · ' + Math.min(x.closed + 1, W) + '</span>').join('');
+}
+
+function drawWaves(I, W){
+  waveCharts.forEach((c) => c.destroy()); waveCharts = [];
+  const n = Math.max(1, I.length);
+  const cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 12 ? 4 : 5;
+  const rowsN = Math.ceil(n / cols);
+  const grid = $('wgrid');
+  grid.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
+  grid.style.gridTemplateRows = 'repeat(' + rowsN + ', minmax(0, 1fr))';
+  grid.innerHTML = I.map((x, i) => '<div class="wave"><h3><span>' + esc(x.c.data.name) + ' <small>' + esc(x.p.label) + '</small></span><small>'
+    + esc(money(stats(x.sim, x.closed).total, x.p)) + '</small></h3><div class="c" id="wv' + i + '"></div></div>').join('');
+  $('wlegend').innerHTML = '<span><b style="background:' + DEMAND_COLOR.dark + '"></b>Customers</span>'
+    + ['Maker', 'Central', 'Regional', 'Store'].map((nm, k) => '<span><b style="background:' + LINK_COLORS.dark[k] + '"></b>' + nm + '</span>').join('');
+  requestAnimationFrame(() => {
+    I.forEach((x, i) => {
+      const el = $('wv' + i);
+      const series = [{ name:x.p.customer, label:'Customers', color:DEMAND_COLOR.dark, values:x.sim.demand, dash:true, width:2.5 }];
+      for(let k = LINKS - 1; k >= 0; k--) series.push({ name:x.p.names[k], label:x.p.short[k], color:LINK_COLORS.dark[k], values:x.sim.links[k].order });
+      waveCharts.push(mountChart(el, { theme:'dark', weeks:W, upTo:Math.max(1, x.closed), height:Math.max(120, el.clientHeight - 4), series,
+        legend:false, endLabels:n <= 4 }));
+    });
+  });
+}
+
+boot();
+</script>
+</body>
+</html>

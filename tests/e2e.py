@@ -1,0 +1,329 @@
+"""End-to-end test of a Chain Reaction match, on the LOCAL backend.
+
+One browser: a facilitator tab and player tabs (each tab is its own anonymous
+login: sessionStorage), sharing the match through localStorage. Checks:
+  - super admin set-up with a plain login; a new match with its chains and
+    seat codes (CITY-1..CITY-4), Others wait unticked, codes shown before the start,
+  - seat links sign in, a wrong password is refused,
+  - week 1 is open before the start, week 2 waits for the start and for the
+    whole chain; a seat waits for its partners,
+  - a chain with three computer seats plays along with its one player,
+  - pause at the end of the week, resume; Others wait makes the room wait for a
+    chain, "open the next week anyway" frees the others,
+  - a seat handed to the computer mid-game, then handed back: its history kept,
+  - a network cut: the order is kept on the device and sent when it is back,
+  - a reload mid-week resumes at the same step; two screens on one seat: the
+    first order wins,
+  - the whole chain stays hidden until revealed; live screen, waves, debrief,
+    CSV; a chain played only by bots keeps pace with the room,
+  - restart and removal of a chain; a full practice game; no page errors.
+
+  python3 tests/e2e.py            (serves public/ on a free port)
+Screenshots go to tests/out/.
+"""
+import asyncio, json, http.server, socketserver, threading, functools, pathlib, sys
+from playwright.async_api import async_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = ROOT / 'tests' / 'out'
+OUT.mkdir(exist_ok=True)
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store'); super().end_headers()
+
+def serve():
+    h = functools.partial(Quiet, directory=str(ROOT / 'public'))
+    srv = socketserver.ThreadingTCPServer(('127.0.0.1', 0), h)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, srv.server_address[1]
+
+FAILS, ERRORS = [], []
+def check(cond, msg):
+    print(('  ok   ' if cond else '  FAIL ') + msg)
+    if not cond: FAILS.append(msg)
+
+def watch(pg, name):
+    pg.on('pageerror', lambda e: ERRORS.append(name + ': ' + str(e)))
+    pg.on('console', lambda m: ERRORS.append(name + ' console: ' + m.text) if m.type == 'error' else None)
+
+async def db(pg):
+    return json.loads(await pg.evaluate("localStorage.getItem('cr.localdb.v1')") or '{}')
+
+async def state(pg):
+    return await pg.evaluate('window.CR.state()')
+
+async def week_steps(pg):
+    """steps 1 to 3 of the week, if the week is open"""
+    for _ in range(3):
+        b = await pg.query_selector('#b-next')
+        if not b: return
+        await b.click(); await pg.wait_for_timeout(30)
+
+async def order(pg, q):
+    await week_steps(pg)
+    if not await pg.query_selector('#in-order'): return False
+    await pg.fill('#in-order', str(q)); await pg.click('#b-order'); await pg.wait_for_timeout(90)
+    return True
+
+async def confirm(pg):
+    await pg.wait_for_selector('.modal [data-ok]', timeout=3000)
+    await pg.click('.modal [data-ok]'); await pg.wait_for_timeout(500)
+
+def human(st, inc, stock, back):
+    return max(0, round(inc + 0.5 * (12 - stock + back)))
+
+async def smart_order(pg):
+    await week_steps(pg)
+    if not await pg.query_selector('#in-order'): return False
+    v = await pg.evaluate('(() => { const G = window.CR.G; const x = G.sim.links[G.link]; const w = G.week; return [x.inc[w], x.stock[w], x.back[w]]; })()')
+    await pg.fill('#in-order', str(human(None, *v))); await pg.click('#b-order'); await pg.wait_for_timeout(90)
+    return True
+
+async def main():
+    srv, port = serve()
+    base = f'http://127.0.0.1:{port}/'
+    async with async_playwright() as pwr:
+        br = await pwr.chromium.launch()
+        ctx = await br.new_context(viewport={'width': 1440, 'height': 900})
+
+        print('\n— facilitator set-up')
+        ad = await ctx.new_page(); watch(ad, 'admin')
+        await ad.goto(base + 'admin.html'); await ad.wait_for_timeout(400)
+        check(await ad.is_visible('#v-boot'), 'first visit: the super admin set-up screen')
+        await ad.fill('#bo-name', 'Roberto'); await ad.fill('#bo-email', 'roberto'); await ad.fill('#bo-pass', 'secret1')
+        await ad.click('#bo-go'); await ad.wait_for_timeout(700)
+        check(await ad.is_visible('#v-main'), 'signed in as super admin with a plain login')
+        await ad.click('#btn-new'); await ad.wait_for_timeout(200)
+        await ad.fill('#nm-name', 'Test seminar'); await ad.fill('#nm-n', '3'); await ad.fill('#nm-weeks', '12')
+        await ad.select_option('#nm-prod', 'bag')
+        await ad.click('.modal [data-ok]'); await ad.wait_for_timeout(1800)
+        d = await db(ad)
+        codes = sorted(k.split('/')[1] for k in d if k.startswith('codes/'))
+        secrets = {k.split('/')[-1]: v['pass'] for k, v in d.items() if '/secrets/' in k}
+        chains = sorted(set(c.split('-')[0] for c in codes))
+        check(len(codes) == 12 and all(c.split('-')[1] in '1234' for c in codes), f'3 chains x 4 seats: {", ".join(chains)}')
+        A, B, C = chains
+        mid = d['codes/' + codes[0]]['match']
+        clock = d[f'matches/{mid}/clock/now']
+        check(all(v is False for v in clock['wait'].values()), 'Others wait unticked on every chain')
+        check(await ad.is_checked('#c-codes'), 'codes and passwords shown before the start')
+        # chain B: the computer plays three seats; chain C: all four (a demo chain)
+        for k in range(3):
+            await ad.click(f'tr[data-s="{B}-{k+1}"] [data-a="bot"]'); await ad.wait_for_timeout(150)
+        for k in range(4):
+            await ad.click(f'tr[data-s="{C}-{k+1}"] [data-a="bot"]'); await ad.wait_for_timeout(150)
+        await ad.wait_for_timeout(500)
+        await ad.screenshot(path=str(OUT / '1-admin-lobby.png'), full_page=True)
+
+        print('\n— seats join')
+        bad = await ctx.new_page(); watch(bad, 'bad')
+        await bad.goto(base + f'play.html?code={A}-1&key=wrong99'); await bad.wait_for_timeout(700)
+        check(await bad.is_visible('#login-error'), 'a wrong password is refused: ' + (await bad.inner_text('#login-error'))[:60])
+        await bad.close()
+        P = {}
+        for s in [f'{A}-1', f'{A}-2', f'{A}-3', f'{A}-4', f'{B}-4']:
+            pg = await ctx.new_page(); watch(pg, s)
+            await pg.goto(base + f'play.html?code={s}&key={secrets[s]}'); await pg.wait_for_timeout(500)
+            P[s] = pg
+        st = await state(P[f'{A}-2'])
+        check(st['screen'] == 'brief', 'a seat link signs straight in, to the briefing')
+        txt = await P[f'{A}-2'].inner_text('#screen-brief')
+        check('Central warehouse' in txt and 'Atelier' in txt and 'No talking' in txt, 'the briefing names the link, its supplier and the rules')
+        check('celebrity' not in txt.lower(), 'the briefing never tells what the customers will do')
+        await P[f'{A}-2'].screenshot(path=str(OUT / '2-briefing.png'), full_page=True)
+        for i, (s, pg) in enumerate(P.items()):
+            await pg.fill('#in-name', ['Anne', 'Marco', 'Lea', 'Tom', 'Ines'][i]); await pg.click('#btn-board'); await pg.wait_for_timeout(150)
+        await P[f'{A}-1'].screenshot(path=str(OUT / '3-board-week1.png'))
+
+        print('\n— week 1 before the start, then the chain clock')
+        for s in [f'{A}-1', f'{A}-2', f'{A}-3']: await order(P[s], 4)
+        st = await state(P[f'{A}-1'])
+        check(st['known'] == 1 and st['next'][0] == 2, 'after ordering week 1, the seat waits (3 of 4 links)')
+        t = await P[f'{A}-1'].inner_text('#action')
+        check('3 of 4' in t, 'the waiting panel counts the links that have ordered')
+        await P[f'{A}-1'].screenshot(path=str(OUT / '4-waiting-partners.png'))
+        await order(P[f'{A}-4'], 4); await order(P[f'{B}-4'], 4)
+        await P[f'{A}-1'].wait_for_timeout(500)
+        t = await P[f'{A}-1'].inner_text('#action')
+        check('starts the game' in t, 'chain ready, week 2 waits for the facilitator\'s start')
+        await ad.click('#b-start'); await confirm(ad)
+        await P[f'{A}-1'].wait_for_timeout(500)
+        st = await state(P[f'{A}-1'])
+        check(st['week'] == 2 and st['step'] == 1, 'started: week 2 opens for the chain')
+        st = await state(P[f'{B}-4'])
+        check(st['week'] == 2, 'the chain with three computer seats goes on with its one player')
+
+        print('\n— a few weeks, a laggard, the pause')
+        for w in range(2, 5):
+            for pg in P.values(): await smart_order(pg)
+        for s in [f'{A}-1', f'{A}-2', f'{A}-4', f'{B}-4']: await smart_order(P[s])
+        await ad.wait_for_timeout(800)
+        st = await state(P[f'{A}-1'])
+        check(st['known'] == 5 and st['next'][2] == 5, 'week 5: the regional hub has not ordered, its chain waits')
+        rows = await ad.inner_text('#c-table')
+        check('week 5 · to order' in rows, 'the admin sees which seat the chain waits for')
+        await ad.screenshot(path=str(OUT / '5-admin-running.png'), full_page=True)
+        await ad.click('#b-pause'); await ad.wait_for_timeout(500)
+        m = (await db(ad))[f'matches/{mid}']
+        check(m['paused'] and m['holdWeek'] == 6, f'pause at the end of week {m["holdWeek"]} (the week the chain furthest ahead plays)')
+        await smart_order(P[f'{A}-3'])                     # A closes week 5
+        for s in [f'{A}-1', f'{A}-2', f'{A}-3', f'{A}-4', f'{B}-4']: await smart_order(P[s])   # week 6
+        await P[f'{A}-1'].wait_for_timeout(500)
+        st = await state(P[f'{A}-1'])
+        t = await P[f'{A}-1'].inner_text('#action')
+        check(st['next'][0] == 7 and 'Paused' in t, 'paused: week 7 does not open')
+        await P[f'{A}-1'].screenshot(path=str(OUT / '6-paused.png'))
+        await ad.click('#b-resume'); await ad.wait_for_timeout(600)
+        st = await state(P[f'{A}-1'])
+        check(st['week'] == 7 and st['step'] == 1, 'resumed: week 7 opens')
+
+        print('\n— the room waits for a chain; open the next week anyway')
+        await ad.click(f'tbody[data-c="{B}"] [data-c="wait"]'); await ad.wait_for_timeout(600)
+        m = (await db(ad))[f'matches/{mid}']
+        check(m.get('waitAny') is True, 'Others wait ticked on one chain: the match knows the room waits')
+        for s in [f'{A}-1', f'{A}-2', f'{A}-3', f'{A}-4']: await smart_order(P[s])   # A closes 7, B has not
+        await P[f'{A}-1'].wait_for_timeout(700)
+        t = await P[f'{A}-1'].inner_text('#action')
+        check('other chains' in t, 'chain A, ready, waits for the other chain')
+        w = await ad.inner_text('#m-waiting')
+        check('The room waits for' in w, 'the admin is told the room waits for chain B')
+        await ad.click('#b-force'); await confirm(ad)
+        await P[f'{A}-1'].wait_for_timeout(700)
+        st = await state(P[f'{A}-1'])
+        check(st['week'] == 8, 'opened anyway: chain A plays week 8 while B catches up')
+        await smart_order(P[f'{B}-4'])
+        await ad.click(f'tbody[data-c="{B}"] [data-c="wait"]'); await ad.wait_for_timeout(500)
+
+        print('\n— a seat handed to the computer, then back')
+        before = (await db(ad))[f'matches/{mid}/orders/{A}']['o2'].copy()
+        await ad.click(f'tr[data-s="{A}-2"] [data-a="bot"]'); await confirm(ad)
+        await P[f'{A}-2'].wait_for_timeout(600)
+        t = await P[f'{A}-2'].inner_text('#action')
+        check('autopilot' in t, 'the player sees the computer play its link')
+        await P[f'{A}-2'].screenshot(path=str(OUT / '7-autopilot.png'))
+        for w in range(8, 10):
+            for s in [f'{A}-1', f'{A}-3', f'{A}-4', f'{B}-4']: await smart_order(P[s])
+        await ad.wait_for_timeout(600)
+        await ad.click(f'tr[data-s="{A}-2"] [data-a="bot"]'); await ad.wait_for_timeout(1000)
+        after = (await db(ad))[f'matches/{mid}/orders/{A}']['o2']
+        check(all(after[k] == v for k, v in before.items()) and len(after) == 9, 'handed back: the weeks the bot played are written down, the past unchanged')
+        st = await state(P[f'{A}-2'])
+        check(st['week'] == 10 and st['step'] == 1, 'the player takes over at week 10')
+
+        print('\n— network cut, reload, two screens')
+        await P[f'{A}-3'].evaluate('window.CR_OUTAGE = true')
+        await order(P[f'{A}-3'], 7)
+        await P[f'{A}-3'].wait_for_timeout(600)
+        st = await state(P[f'{A}-3'])
+        banner = await P[f'{A}-3'].query_selector('#net-banner')
+        check(st['pending'] == 1 and banner is not None, 'network cut: the order stays on the device, a banner says so')
+        await P[f'{A}-3'].evaluate('window.CR_OUTAGE = false')
+        await P[f'{A}-3'].wait_for_timeout(6500)
+        st = await state(P[f'{A}-3'])
+        check(st['pending'] == 0 and await P[f'{A}-3'].query_selector('#net-banner') is None, 'network back: the order is sent, the banner goes')
+        await week_steps(P[f'{A}-1'])
+        await P[f'{A}-1'].reload(); await P[f'{A}-1'].wait_for_timeout(900)
+        st = await state(P[f'{A}-1'])
+        check(st['screen'] == 'game' and st['step'] == 4, 'a reload mid-week comes back at the same step')
+        twin = await ctx.new_page(); watch(twin, 'twin')
+        await twin.goto(base + f'play.html?code={A}-1&key={secrets[A+"-1"]}'); await twin.wait_for_timeout(800)
+        await twin.evaluate('window.CR_OUTAGE = true')
+        await order(twin, 33)
+        await order(P[f'{A}-1'], 6)
+        await twin.evaluate('window.CR_OUTAGE = false'); await twin.wait_for_timeout(6500)
+        o1 = (await db(ad))[f'matches/{mid}/orders/{A}']['o1']
+        check(o1.get('10') == 6, 'two screens on one seat: the first order of the week wins (6, not 33)')
+        await twin.close()
+        for s in [f'{A}-2', f'{A}-4', f'{B}-4']: await smart_order(P[s])
+
+        print('\n— to the end')
+        for w in range(11, 13):
+            for pg in P.values(): await smart_order(pg)
+        await ad.wait_for_timeout(900)
+        st = await state(P[f'{A}-4'])
+        check(st['screen'] == 'end', 'week 12 ordered: game over')
+        t = (await P[f'{A}-4'].inner_text('#screen-end')).lower()
+        check('your total cost' in t and 'what everyone ordered' not in t, 'the whole chain stays hidden until the facilitator shows it')
+        live = await ctx.new_page(); watch(live, 'live')
+        await live.set_viewport_size({'width': 1280, 'height': 720})
+        await live.goto(base + f'live.html?m={mid}'); await live.wait_for_timeout(1000)
+        lt = await live.inner_text('#v-live')
+        check(A.capitalize() in lt and C.capitalize() in lt, 'the live screen ranks every chain')
+        await live.screenshot(path=str(OUT / '8-live.png'))
+        await ad.click('#b-reveal'); await confirm(ad)
+        await P[f'{A}-4'].wait_for_timeout(700)
+        t = (await P[f'{A}-4'].inner_text('#screen-end')).lower()
+        check('what everyone ordered' in t and 'what happened at the counter' in t, 'shown: the players see the whole chain, and what the customers did')
+        await P[f'{A}-4'].screenshot(path=str(OUT / '9-end-revealed.png'), full_page=True)
+        await live.wait_for_timeout(1200)
+        check(await live.is_visible('#v-waves'), 'the live screen switches to the waves once the chain is shown')
+        await live.screenshot(path=str(OUT / '10-live-waves.png'))
+
+        print('\n— the demo chain, the debrief, the CSV')
+        d = await db(ad)
+        cC = d.get(f'matches/{mid}/orders/{C}', {})
+        check(all(len(cC.get('o' + str(k), {})) == 0 for k in range(1, 5)), 'the all-computer chain writes nothing (every page replays it)')
+        res = await ad.inner_text('#r-table')
+        check(C.capitalize() in res and '12' in res, 'the all-computer chain kept pace with the room (12 weeks)')
+        await ad.screenshot(path=str(OUT / '11-admin-end.png'), full_page=True)
+        deb = await ctx.new_page(); watch(deb, 'debrief')
+        await deb.goto(base + f'debrief.html?m={mid}'); await deb.wait_for_timeout(900)
+        check(await deb.is_visible('#b-rev'), 'debrief step 1 hides the demand until the room has guessed')
+        await deb.click('#b-rev'); await deb.wait_for_timeout(400)
+        for t in range(2, 6):
+            await deb.click(f'.tab[data-t="{t}"]'); await deb.wait_for_timeout(600)
+            await deb.screenshot(path=str(OUT / f'12-debrief-{t}.png'), full_page=True)
+        txt = await deb.inner_text('#stage')
+        check('Counting everything already on its way' in txt, 'debrief: the levers replayed by bots')
+        async with deb.expect_download() as dl:
+            await deb.click('#b-csv')
+        f = await (await dl.value).path()
+        lines = open(f, encoding='utf-8-sig').read().splitlines()
+        check(lines[0].startswith('chain;product;link;week') and len(lines) == 1 + 3 * 4 * 12, f'CSV: {len(lines) - 1} rows (3 chains x 4 links x 12 weeks)')
+
+        print('\n— restart and remove')
+        await ad.click(f'tbody[data-c="{B}"] [data-a="reset"]'); await confirm(ad)
+        await P[f'{B}-4'].wait_for_timeout(800)
+        st = await state(P[f'{B}-4'])
+        check(st['screen'] == 'brief', 'a restarted chain sends its players back to the briefing')
+        await ad.click('#b-addchain'); await ad.wait_for_timeout(1200)
+        d = await db(ad)
+        nchains = len([k for k in d if k.startswith(f'matches/{mid}/chains/')])
+        check(nchains == 4, 'a chain added during the match')
+        rm = await ad.query_selector_all('[data-a="remove"]')
+        check(len(rm) >= 1, 'a chain that has not played can be removed')
+        before = len([k for k in d if k.startswith('codes/')])
+        await rm[-1].click(); await confirm(ad); await ad.wait_for_timeout(800)
+        d = await db(ad)
+        check(len([k for k in d if k.startswith('codes/')]) == before - 4, 'removed: its four codes are gone')
+        await ad.click('#b-cards'); await ad.wait_for_timeout(300)
+        cards = await ad.query_selector_all('#cards .tcard')
+        check(len(cards) == 5, f'seat cards: one per human seat ({len(cards)})')
+
+        print('\n— a practice game')
+        solo = await ctx.new_page(); watch(solo, 'solo')
+        await solo.goto(base + 'play.html?solo'); await solo.wait_for_timeout(400)
+        await solo.click('#solo-products button[data-p="watches"]'); await solo.click('#solo-links button[data-l="0"]')
+        await solo.click('#btn-solo-go'); await solo.wait_for_timeout(200); await solo.click('#btn-board'); await solo.wait_for_timeout(200)
+        await solo.check('#g-fast'); await solo.wait_for_timeout(3000)
+        st = await state(solo)
+        check(st['step'] == 4, 'fast mode plays steps 1 to 3 by itself')
+        await solo.uncheck('#g-fast')
+        for w in range(36):
+            await smart_order(solo)
+        await solo.wait_for_timeout(500)
+        st = await state(solo)
+        t = (await solo.inner_text('#screen-end')).lower()
+        check(st['screen'] == 'end' and 'what everyone ordered' in t, 'practice: 36 weeks, then the whole chain at once')
+        await solo.screenshot(path=str(OUT / '13-practice-end.png'), full_page=True)
+
+        await br.close()
+    srv.shutdown()
+    check(not ERRORS, 'no page errors' + ('' if not ERRORS else ': ' + ' | '.join(ERRORS[:5])))
+    print('\n' + ('ALL PASSED' if not FAILS else str(len(FAILS)) + ' FAILED'))
+    sys.exit(1 if FAILS else 0)
+
+asyncio.run(main())

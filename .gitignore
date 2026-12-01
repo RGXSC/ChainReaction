@@ -1,0 +1,6 @@
+node_modules
+tools/.tmp
+.firebase
+tests/out
+*.log
+.DS_Store

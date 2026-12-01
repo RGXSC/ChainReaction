@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chain Reaction — admin</title>
+<link rel="stylesheet" href="css/app.css">
+<style>
+  .wrap{ max-width:1500px; margin:0 auto; padding:18px; }
+  .narrow{ max-width:460px; margin:40px auto; }
+  .layout{ display:grid; grid-template-columns:270px minmax(0, 1fr); gap:18px; align-items:start; }
+  @media (max-width:980px){ .layout{ grid-template-columns:minmax(0, 1fr); } .topnav #who{ display:none; } }
+  .mlist{ display:flex; flex-direction:column; gap:6px; }
+  .mitem{ text-align:left; width:100%; justify-content:space-between; font-weight:600; }
+  .mitem.on{ border-color:var(--accent); background:var(--accent-soft); }
+  .mitem small{ color:var(--ink-soft); font-weight:500; }
+  .mhead{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:6px; }
+  .mhead input{ font-size:22px; font-weight:800; border-color:transparent; max-width:520px; }
+  .mhead input:hover{ border-color:var(--line-soft); }
+  .controls{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:12px 0 0; }
+  .controls .lab{ font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft); font-weight:800; min-width:46px; }
+  .clock{ display:flex; gap:22px; flex-wrap:wrap; margin:14px 0 4px; padding:14px 16px; border-radius:var(--radius);
+          background:#f6f8fa; border:2px solid var(--line-soft); }
+  .clock .k{ font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft); font-weight:800; }
+  .clock .v{ font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .waiting{ margin:10px 0 0; padding:10px 14px; border-radius:var(--radius); background:var(--warn-bg);
+            border:2px solid var(--warn-line); font-size:14px; }
+  .waiting b{ color:#5a4413; }
+  .facs{ display:flex; gap:6px; flex-wrap:wrap; }
+  .checks label{ display:flex; gap:8px; align-items:center; font-weight:600; margin:6px 0; }
+  .checks input{ width:auto; min-height:0; }
+  .tscroll{ overflow-x:auto; scrollbar-width:thin; }
+  td.seen{ font-size:12.5px; color:var(--ink-soft); white-space:nowrap; }
+  td.seen.old{ color:var(--bad); font-weight:700; }
+  td.pass input{ font-family:ui-monospace, Consolas, monospace; width:96px; }
+  td.code{ white-space:nowrap; }
+  td.links{ white-space:nowrap; }
+  td.links button{ min-height:32px; padding:3px 9px; font-size:13px; }
+  /* the chains: one block of four seats each */
+  #c-table tbody.ch{ border-top:3px solid var(--line-soft); }
+  #c-table tbody.ch:first-of-type{ border-top:none; }
+  #c-table td.chaincell{ vertical-align:top; width:250px; min-width:230px; background:#fafbfc; border-right:2px solid var(--line-soft); padding:10px 12px; }
+  .chaincell input[data-k="name"]{ font-weight:800; font-size:16px; min-height:36px; margin-bottom:6px; }
+  .chaincell .chips{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+  .chaincell .cstat{ font-size:13px; margin:6px 0 8px; color:var(--ink-soft); }
+  .chaincell .cstat b{ color:var(--ink); }
+  .chaincell .prog{ height:6px; border-radius:3px; background:var(--line-soft); overflow:hidden; }
+  .chaincell .prog i{ display:block; height:100%; background:var(--good); }
+  .chaincell .acts{ display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .chaincell .acts button{ min-height:32px; padding:3px 10px; font-size:13px; }
+  label.waitbox{ display:inline-flex; align-items:center; gap:6px; margin:0; font-size:13px; font-weight:700; cursor:pointer; }
+  label.waitbox input{ width:auto; min-height:0; }
+  td.lk{ white-space:nowrap; font-weight:700; }
+  td.lk svg{ vertical-align:-6px; margin-right:4px; color:var(--accent); }
+  tr.lag td:not(.chaincell){ background:#fff8e6; }
+  tr.bot td:not(.chaincell){ color:var(--ink-soft); }
+  td.player{ max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .resbad{ color:var(--bad); }
+  /* parameters editor */
+  .pgrid{ width:100%; border-collapse:collapse; font-size:14px; margin:6px 0 12px; }
+  .pgrid th{ font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-soft); text-align:left; padding:4px 6px; }
+  .pgrid td{ padding:3px 4px; }
+  .pgrid td:first-child{ font-weight:700; white-space:nowrap; padding-right:10px; }
+  .pgrid input{ min-height:36px; padding:4px 8px; font-size:14px; }
+  .pgrid input[type=number]{ width:84px; }
+  .pcols{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:760px){ .pcols{ grid-template-columns:1fr; } }
+  .modal.wide{ width:min(980px, 100%); }
+  .dem-fields{ display:flex; gap:10px; flex-wrap:wrap; }
+  .dem-fields .field{ margin-bottom:8px; }
+  .dem-fields input{ width:90px; }
+  .radio label{ display:flex; gap:8px; align-items:flex-start; font-weight:600; margin:6px 0; }
+  .radio input{ width:auto; min-height:0; margin-top:3px; }
+  /* print: only the seat cards - 8 per A4 page, two chains a page */
+  #cards{ display:none; }
+  @media print{
+    @page{ size:A4 portrait; margin:10mm; }
+    body{ background:#fff !important; }
+    body > *:not(#cards){ display:none !important; }
+    html, body{ width:auto !important; min-width:0 !important; margin:0 !important; padding:0 !important; }
+    #cards{ display:block !important; padding:0; margin:0; }
+    .tpage{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:58mm; gap:5mm;
+            width:100%; max-width:186mm; box-sizing:border-box; break-after:page; page-break-after:always; }
+    .tpage:last-child{ break-after:auto; page-break-after:auto; }
+    .tcard{ box-sizing:border-box; height:58mm; min-width:0; overflow:hidden; border:1.2px dashed #8a929c; border-radius:4mm;
+            padding:4.5mm 5mm; break-inside:avoid; page-break-inside:avoid; display:flex; flex-direction:column; justify-content:space-between;
+            font-family:system-ui, -apple-system, "Segoe UI", sans-serif; color:#12161b; }
+    .tcard .b{ font-weight:900; letter-spacing:.25em; font-size:9pt; color:#8a6a0a; }
+    .tcard .nm{ font-size:14pt; font-weight:800; margin-top:1mm; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .tcard .ch{ font-size:10pt; color:#525c68; }
+    .tcard .row{ display:flex; align-items:baseline; gap:3mm; min-width:0; }
+    .tcard .lab{ width:19mm; flex:none; font-size:8pt; text-transform:uppercase; letter-spacing:.06em; color:#525c68; }
+    .tcard .val{ min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+                 font-family:ui-monospace, Consolas, "Courier New", monospace; font-size:16pt; font-weight:800; }
+    .tcard .url{ min-width:0; overflow-wrap:anywhere; font-size:11pt; font-weight:700; line-height:1.2; }
+  }
+</style>
+</head>
+<body>
+<header class="topnav"><div class="in">
+  <div class="brand">CHAIN REACTION<span>admin</span></div>
+  <div class="sp"></div>
+  <span id="who" class="small"></span>
+  <button id="btn-users" class="hidden" type="button">Admins</button>
+  <button id="btn-logout" class="hidden" type="button">Sign out</button>
+</div></header>
+
+<main class="wrap">
+  <div id="mode-banner" class="banner hidden"></div>
+
+  <section id="v-login" class="narrow hidden">
+    <div class="card">
+      <h2>Admin sign-in</h2>
+      <div class="field"><label for="li-email">Login or e-mail</label><input id="li-email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+      <div class="field"><label for="li-pass">Password</label><input id="li-pass" type="password" autocomplete="current-password"></div>
+      <button id="li-go" class="primary" type="button" style="width:100%;">Sign in</button>
+      <p id="li-err" class="err hidden"></p>
+      <p class="small muted" style="margin:14px 0 0;"><a href="#" id="li-reset">Forgotten password?</a> <span id="li-reset-note"></span></p>
+    </div>
+  </section>
+
+  <section id="v-boot" class="narrow hidden">
+    <div class="card">
+      <h2>First-time set-up</h2>
+      <p class="muted small" style="margin-top:0;">Nobody runs this site yet. The account you create now becomes the
+        <b>super admin</b>: it sees every match and names the admins. This screen appears only once.</p>
+      <div class="field"><label for="bo-name">Your name</label><input id="bo-name" type="text"></div>
+      <div class="field"><label for="bo-email">Login or e-mail</label><input id="bo-email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+      <div class="field"><label for="bo-pass">Password (6+ characters)</label><input id="bo-pass" type="password" autocomplete="new-password"></div>
+      <button id="bo-go" class="primary" type="button" style="width:100%;">Create the super admin account</button>
+      <p id="bo-err" class="err hidden"></p>
+    </div>
+  </section>
+
+  <section id="v-noaccess" class="narrow hidden">
+    <div class="card"><h2>No admin access</h2>
+      <p class="muted">This account is signed in but is not (or no longer) an admin. Ask the super admin.</p>
+      <button id="na-out" type="button">Sign out</button></div>
+  </section>
+
+  <section id="v-main" class="layout hidden">
+    <aside>
+      <div class="card" style="padding:14px;">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+          <h2 style="font-size:17px;margin:0;">Matches</h2>
+          <button id="btn-new" class="primary" type="button">+ New match</button>
+        </div>
+        <div id="mlist" class="mlist"></div>
+        <p id="mlist-empty" class="small muted hidden" style="margin:6px 0 0;">No match yet.</p>
+      </div>
+      <div class="card small" style="padding:14px;">
+        <b>Other pages</b><br>
+        <a href="index.html">Home</a> · <a href="play.html?solo" target="_blank">Practice alone</a>
+      </div>
+    </aside>
+
+    <div>
+      <div id="m-empty" class="card"><h2>Pick a match</h2>
+        <p class="muted" style="margin:0;">Or create a new one: choose how many chains and which product. Each chain has four seats —
+          one per link — and each seat gets a link, a code and a password.</p></div>
+
+      <div id="m-view" class="hidden">
+        <div class="card">
+          <div class="mhead">
+            <input id="m-name" type="text" aria-label="Match name">
+            <span id="m-state" class="chip"></span>
+          </div>
+          <div class="facs" id="m-facs"></div>
+          <div class="controls">
+            <span class="lab">Run</span>
+            <button id="b-start" class="go" type="button">▶ Start the game</button>
+            <button id="b-pause" type="button">⏸ Pause</button>
+            <button id="b-resume" class="go" type="button">▶ Resume</button>
+            <button id="b-force" type="button">⏭ Open the next week anyway</button>
+            <button id="b-reveal" type="button">Show the players the whole chain</button>
+          </div>
+          <div class="controls">
+            <span class="lab">Share</span>
+            <a id="b-live" class="btn" target="_blank">Live screen ↗</a>
+            <a id="b-debrief" class="btn" target="_blank">Debrief ↗</a>
+            <button id="b-links" type="button">Copy all seat links</button>
+            <button id="b-cards" class="ghost" type="button">Seat cards</button>
+            <button id="b-settings" class="ghost" type="button">Length…</button>
+            <button id="b-facs" class="ghost" type="button">Who runs this match…</button>
+            <span style="flex:1"></span>
+            <button id="b-del" class="danger ghost" type="button">Delete the match</button>
+          </div>
+          <div class="clock" id="m-clock"></div>
+          <div class="waiting hidden" id="m-waiting"></div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+            <h2 style="margin:0;">Chains</h2>
+            <div class="row">
+              <label class="small" style="display:flex;align-items:center;gap:6px;margin:0;font-weight:600;">
+                <input id="c-codes" type="checkbox" style="width:auto;min-height:0;"> Show codes &amp; passwords</label>
+              <button id="b-addchain" type="button">+ Add a chain</button>
+            </div>
+          </div>
+          <p class="small muted" style="margin:0 0 10px;">
+            Inside a chain the four links always wait for each other: a week opens once every link has ordered the week before.
+            <b>Link</b> signs a seat straight in (it holds the password); <b>Play</b> opens the seat in a new tab, to play in its place.
+            <b>Computer</b> hands a seat to a bot that orders like a typical player — for an empty seat, or a player who has to leave;
+            untick it to hand the seat back. <b>Others wait</b> ticked on a chain: the whole room waits for it before the next week
+            opens; unticked (the default), the chains go at their own pace.</p>
+          <div class="tscroll"><table class="grid" id="c-table"></table></div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+            <h2 style="margin:0;">Results <span class="small muted" style="font-weight:600;">— admins only</span></h2>
+            <span id="r-note" class="small muted"></span>
+          </div>
+          <div style="overflow-x:auto;"><table class="grid" id="r-table"></table></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="cards"></div>
+<div id="modal-root"></div>
+
+<script type="module">
+import * as S from './js/store.js';
+import { P, SUPER, ADMIN, REVOKED, ROLE_LABEL, loginToEmail, emailToLogin, weeksOf, DEFAULT_WEEKS, MIN_WEEKS, MAX_WEEKS,
+         openWeek, syncedWeek, frontWeek, activeProgress, seatLink, playAddress, newMatchId, cityOrder, cityName, randomPrefix,
+         seatCode, chainOfSeat, linkOfSeat, codeLabel, newPassword, fmt, esc, plural } from './js/match.js';
+import { PRODUCTS, PRODUCT_KEYS, DEMAND_KINDS, LINKS, presetParams, normalize, simulate, stats, money, demandSeries } from './js/engine.js';
+import { icon, linkIcon, productIcon } from './js/icons.js';
+import { mountChart, LINK_COLORS, DEMAND_COLOR } from './js/chart.js';
+import { roomInfo } from './js/room.js';
+
+const $ = (id) => document.getElementById(id);
+const show = (id) => ['v-login', 'v-boot', 'v-noaccess', 'v-main'].forEach((v) => $(v).classList.toggle('hidden', v !== id));
+let me = null, myAdmin = null, admins = [], matches = [];
+let current = null, M = null, chains = [], ordersDocs = {}, secrets = {}, clockDoc = undefined, seen = {};
+let unsubMatch = [], unsubList = null, unsubAdmins = null, tick = null, recTimer = null;
+const INFO = {};                     /* chain id -> { sim, closed, next, lag, st } */
+const isSuper = () => myAdmin && myAdmin.role === SUPER;
+const activeAdmins = () => admins.filter((a) => a.data.role === SUPER || a.data.role === ADMIN);
+const nameOfAdmin = (a) => a.data.name || emailToLogin(a.data.email);
+
+function toast(msg){
+  document.querySelectorAll('.toast').forEach((x) => x.remove());
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2800);
+}
+function fail(e){ console.error(e); toast(S.explain(e)); }
+function modal(build, cls){
+  const back = document.createElement('div'); back.className = 'modal-back';
+  const box = document.createElement('div'); box.className = 'modal' + (cls ? ' ' + cls : '');
+  back.appendChild(box);
+  const onKey = (e) => { if(e.key === 'Escape'){ e.preventDefault(); close(); } };
+  const close = () => { back.remove(); document.removeEventListener('keydown', onKey); };
+  back.addEventListener('click', (e) => { if(e.target === back) close(); });
+  document.addEventListener('keydown', onKey);
+  build(box, close);
+  $('modal-root').appendChild(back);
+  const f = box.querySelector('input:not([type=checkbox]):not([disabled]), select, [data-ok], button.primary'); if(f) f.focus();
+  return close;
+}
+function confirmBox(title, body, label, danger, fn){
+  modal((box, close) => {
+    box.innerHTML = '<h2>' + esc(title) + '</h2><p class="muted">' + body + '</p>'
+      + '<div class="row" style="justify-content:flex-end;margin-top:16px;">'
+      + '<button type="button" class="ghost" data-x>Cancel</button>'
+      + '<button type="button" class="' + (danger ? 'danger' : 'primary') + '" data-ok>' + esc(label) + '</button></div>';
+    box.querySelector('[data-x]').onclick = close;
+    box.querySelector('[data-ok]').onclick = async () => { close(); try{ await fn(); }catch(e){ fail(e); } };
+  });
+}
+function copy(text, msg){
+  const fallback = () => {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    let ok = false; try{ ok = document.execCommand('copy'); }catch(e){}
+    ta.remove();
+    if(ok) toast(msg);
+    else modal((box, close) => { box.innerHTML = '<h2>Copy this</h2><textarea style="width:100%;min-height:180px;">'
+      + esc(text) + '</textarea><div class="row" style="justify-content:flex-end;margin-top:10px;"><button type="button" data-x>Close</button></div>';
+      box.querySelector('[data-x]').onclick = close; });
+  };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(msg), fallback);
+  else fallback();
+}
+/* writes go in small batches, so that each stays well inside the document
+   reads the security rules may do per request */
+async function runOps(ops, size){
+  size = size || 5;
+  for(let i = 0; i < ops.length; i += size) await S.batch(ops.slice(i, i + size));
+}
+
+/* ================================================================ auth */
+async function boot(){
+  if(S.BACKEND === 'local'){
+    const b = $('mode-banner');
+    b.innerHTML = '<strong>Local demo mode</strong> — no Firebase project is configured yet (js/config.js). '
+      + 'Matches live in this browser only; seat tabs opened in the same browser can join them.';
+    b.classList.remove('hidden');
+  }
+  await S.ready({ persistence:'local' });
+  S.onAuth(onUser);
+}
+async function onUser(u){
+  me = u;
+  $('btn-logout').classList.toggle('hidden', !u || u.anon);
+  if(!u || u.anon){
+    $('who').textContent = '';
+    let bootDone = null;
+    try{ bootDone = await S.getDoc(P.bootstrap); }catch(e){ bootDone = { unknown:true }; }
+    show(bootDone ? 'v-login' : 'v-boot');
+    return;
+  }
+  try{ myAdmin = await S.getDoc(P.admin(u.uid)); }catch(e){ myAdmin = null; }
+  if(!myAdmin || [SUPER, ADMIN].indexOf(myAdmin.role) < 0){ show('v-noaccess'); return; }
+  $('who').textContent = (myAdmin.name || emailToLogin(u.email)) + ' · ' + ROLE_LABEL[myAdmin.role];
+  $('btn-users').classList.toggle('hidden', !isSuper());
+  show('v-main');
+  startLists();
+}
+$('li-go').onclick = async () => {
+  $('li-err').classList.add('hidden');
+  try{ await S.signInEmail(loginToEmail($('li-email').value), $('li-pass').value); }
+  catch(e){ $('li-err').textContent = S.explain(e); $('li-err').classList.remove('hidden'); }
+};
+['li-email', 'li-pass'].forEach((id) => $(id).addEventListener('keydown', (e) => { if(e.key === 'Enter') $('li-go').click(); }));
+['bo-name', 'bo-email', 'bo-pass'].forEach((id) => $(id).addEventListener('keydown', (e) => { if(e.key === 'Enter') $('bo-go').click(); }));
+$('li-reset').onclick = async (e) => {
+  e.preventDefault();
+  const v = $('li-email').value.trim();
+  if(!v){ toast('Type your e-mail first'); return; }
+  if(v.indexOf('@') < 0){
+    $('li-reset-note').textContent = ' — a plain login has no mailbox: ask the super admin, who can give you a new login in a minute.';
+    return;
+  }
+  try{ await S.resetPassword(v.toLowerCase()); toast('Reset e-mail sent to ' + v); }catch(err){ fail(err); }
+};
+$('bo-go').onclick = async () => {
+  const name = $('bo-name').value.trim(), email = loginToEmail($('bo-email').value), pass = $('bo-pass').value;
+  $('bo-err').classList.add('hidden');
+  try{
+    if(!name || !email) throw { message:'Fill in your name and a login or e-mail.' };
+    await S.createLogin(email, pass);
+    const u = await S.signInEmail(email, pass);
+    await S.batch([
+      { op:'set', path:P.admin(u.uid), data:{ role:SUPER, name, email, createdAt:Date.now() } },
+      { op:'set', path:P.bootstrap, data:{ owner:u.uid, at:Date.now() } }
+    ]);
+    await onUser(S.currentUser());
+  }catch(e){ $('bo-err').textContent = S.explain(e); $('bo-err').classList.remove('hidden'); }
+};
+$('btn-logout').onclick = $('na-out').onclick = async () => { await S.signOutUser(); location.reload(); };
+
+/* =========================================================== the lists */
+function startLists(){
+  if(unsubList) unsubList();
+  const where = isSuper() ? null : ['facilitators', 'array-contains', me.uid];
+  unsubList = S.watchCol(P.matches, (list) => {
+    matches = list.sort((a, b) => (b.data.createdAt || 0) - (a.data.createdAt || 0));
+    renderList();
+    const want = current || new URLSearchParams(location.search).get('m') || localStorage.getItem('cr.admin.match');
+    if(want && matches.find((x) => x.id === want) && !(M && current === want)) openMatch(want);
+    if(current && !matches.find((x) => x.id === current)) closeMatch();
+  }, fail, where);
+  if(unsubAdmins) unsubAdmins();
+  unsubAdmins = S.watchCol(P.admins, (list) => { admins = list; if(current && M) renderHeader(); }, fail);
+}
+function renderList(){
+  const host = $('mlist'); host.innerHTML = '';
+  $('mlist-empty').classList.toggle('hidden', matches.length > 0);
+  matches.forEach((m) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'mitem' + (m.id === current ? ' on' : '');
+    const st = !m.data.started ? 'lobby' : (m.data.finished ? 'done' : (m.data.paused ? 'paused' : 'running'));
+    b.innerHTML = '<span>' + esc(m.data.name) + '<br><small>' + new Date(m.data.createdAt || 0).toLocaleDateString('fr-FR')
+      + ' · ' + (m.data.chainCount || 0) + ' ' + plural(m.data.chainCount || 0, 'chain', 'chains') + '</small></span><span class="chip">' + st + '</span>';
+    b.onclick = () => openMatch(m.id);
+    host.appendChild(b);
+  });
+}
+
+/* ========================================================= one match */
+function closeMatch(){
+  unsubMatch.forEach((u) => u()); unsubMatch = [];
+  clearInterval(tick); tick = null; clearTimeout(recTimer);
+  current = null; M = null; chains = []; ordersDocs = {}; secrets = {}; clockDoc = undefined; seen = {};
+  Object.keys(INFO).forEach((k) => delete INFO[k]);
+  $('m-view').classList.add('hidden'); $('m-empty').classList.remove('hidden');
+}
+function openMatch(id){
+  if(current === id && M) return;
+  closeMatch();
+  current = id;
+  localStorage.setItem('cr.admin.match', id);
+  $('m-empty').classList.add('hidden'); $('m-view').classList.remove('hidden');
+  renderList();
+  let codesSet = false;
+  unsubMatch.push(S.watchDoc(P.match(id), (d) => { if(!d){ closeMatch(); return; } M = d;
+    if(!codesSet){ $('c-codes').checked = !d.started; codesSet = true; }
+    computeAll(); renderAll(); }, fail));
+  unsubMatch.push(S.watchCol(P.chains(id), (l) => { chains = l.sort((a, b) => (a.data.order || 0) - (b.data.order || 0));
+    computeAll(); renderAll(); reconcile(); }, fail));
+  unsubMatch.push(S.watchCol(P.ordersAll(id), (l) => { ordersDocs = {}; l.forEach((x) => { ordersDocs[x.id] = x.data; });
+    computeAll(); renderAll(); maybeFinish(); reconcile(); }, fail));
+  unsubMatch.push(S.watchCol(P.secrets(id), (l) => { secrets = {}; l.forEach((x) => { secrets[x.id] = x.data.pass; }); renderChains(); }, fail));
+  unsubMatch.push(S.watchDoc(P.clock(id), (d) => { clockDoc = d; renderAll(); reconcile(); }, fail));
+  unsubMatch.push(S.watchCol(P.seenAll(id), (l) => { seen = {}; l.forEach((x) => { seen[x.id] = x.data; }); renderChains(); renderClock(); }, fail));
+  tick = setInterval(() => { if(M){ renderClock(); renderChains(); } }, 15000);
+}
+
+/* ---------------------------------------------- what each chain is at */
+const W = () => weeksOf(M);
+const botsOf = (c) => [0, 1, 2, 3].map((k) => !!((c.data.bots || {})[String(k + 1)]));
+const waitOf = (cid) => !!(clockDoc && clockDoc.wait && clockDoc.wait[cid] === true);
+function ordersOf(cid){
+  const d = ordersDocs[cid] || {};
+  return [0, 1, 2, 3].map((k) => d['o' + (k + 1)] || {});
+}
+function computeAll(){
+  if(!M) return;
+  Object.keys(INFO).forEach((k) => delete INFO[k]);
+  roomInfo(current, M, chains, ordersDocs).forEach((x) => {
+    /* the seats every other seat of the chain waits for */
+    x.lag = x.humans.filter((k) => x.sim.next[k] - 1 === x.closed && x.closed < W());
+    INFO[x.id] = x;
+  });
+}
+/* the room, as the clock functions take it: one entry per chain */
+function roomList(){
+  return chains.map((c) => ({ id:c.id, data:{ weekDone:INFO[c.id] ? Math.min(INFO[c.id].closed, W()) : 0, active:waitOf(c.id) } }));
+}
+const allFinished = () => chains.length > 0 && chains.every((c) => INFO[c.id] && INFO[c.id].finished);
+/* chains the room waits for that have not closed the open week */
+function laggards(){
+  const open = openWeek(M, roomList());
+  return chains.filter((c) => waitOf(c.id) && INFO[c.id] && !INFO[c.id].finished && INFO[c.id].closed < open);
+}
+function renderAll(){ if(!M) return; renderHeader(); renderClock(); renderChains(); renderResults(); }
+
+function renderHeader(){
+  if(document.activeElement !== $('m-name')) $('m-name').value = M.name || '';
+  const list = roomList(), open = openWeek(M, list), fin = allFinished();
+  const st = $('m-state');
+  if(!M.started){ st.className = 'chip'; st.textContent = 'Week 1 open — not started'; }
+  else if(fin){ st.className = 'chip green'; st.textContent = 'Game complete'; }
+  else if(M.paused){ st.className = 'chip amber'; st.textContent = 'Paused at the end of week ' + M.holdWeek; }
+  else if(!M.waitAny){ st.className = 'chip blue'; st.textContent = 'Running — each chain at its own pace'; }
+  else{ st.className = 'chip blue'; st.textContent = 'Week ' + open + ' open'; }
+  $('m-facs').innerHTML = (M.facilitators || []).map((uid) => {
+    const a = admins.find((x) => x.id === uid);
+    return '<span class="chip">' + esc(a ? nameOfAdmin(a) : uid.slice(0, 6) + '…') + '</span>';
+  }).join('');
+  $('b-start').classList.toggle('hidden', !!M.started);
+  $('b-pause').classList.toggle('hidden', !M.started || !!M.paused || fin);
+  $('b-resume').classList.toggle('hidden', !M.started || !M.paused);
+  $('b-pause').textContent = '⏸ Pause at the end of week ' + open;
+  /* a chain - waited for or not - that has closed the open week and waits for the room */
+  const someoneWaits = list.some((p) => p.data.weekDone >= open);
+  $('b-force').classList.toggle('hidden', !M.started || !!M.paused || fin || open >= W() || !M.waitAny || !someoneWaits || !laggards().length);
+  $('b-force').textContent = '⏭ Open week ' + (open + 1) + ' anyway';
+  $('b-reveal').textContent = M.revealed ? 'Hide the whole chain from the players' : 'Show the players the whole chain';
+  $('b-reveal').className = M.revealed ? '' : (fin ? 'primary' : '');
+  const q = new URLSearchParams(location.search); q.set('m', current);
+  $('b-live').href = 'live.html?' + q.toString();
+  $('b-debrief').href = 'debrief.html?' + q.toString();
+  $('b-addchain').textContent = M.started ? '+ Add a chain (starts at week 1)' : '+ Add a chain';
+}
+
+function renderClock(){
+  if(!M) return;
+  const list = roomList(), open = openWeek(M, list);
+  const humanSeats = [], joined = [];
+  chains.forEach((c) => botsOf(c).forEach((b, k) => { if(!b){ const s = seatCode(c.id, k); humanSeats.push(s); if(seen[s] && seen[s].lastSeen) joined.push(s); } }));
+  const front = chains.length ? Math.max(...chains.map((c) => INFO[c.id] ? INFO[c.id].closed : 0)) : 0;
+  const slow = chains.length ? Math.min(...chains.map((c) => INFO[c.id] ? INFO[c.id].closed : 0)) : 0;
+  $('m-clock').innerHTML =
+      '<div><div class="k">' + (M.waitAny ? 'Week open' : 'Chain furthest ahead') + '</div><div class="v">'
+      + (M.started ? (M.waitAny ? open : Math.min(front + 1, W())) + ' / ' + W() : '—') + '</div></div>'
+    + '<div><div class="k">Closed by every chain</div><div class="v">' + slow + '</div></div>'
+    + '<div><div class="k">Seats connected</div><div class="v">' + joined.length + ' / ' + humanSeats.length + '</div></div>'
+    + '<div><div class="k">Players see the whole chain</div><div class="v">' + (M.revealed ? 'yes' : 'no') + '</div></div>'
+    + '<div><div class="k">Length</div><div class="v">' + W() + ' weeks <span class="small muted" style="font-weight:600;">'
+    + (M.showWeeks ? 'shown to players' : 'hidden from players') + '</span></div></div>';
+  const w = $('m-waiting');
+  const lag = M.started && !M.paused ? laggards() : [];
+  const notIn = !M.started ? humanSeats.filter((s) => !(seen[s] && seen[s].lastSeen)) : [];
+  if(lag.length){
+    w.innerHTML = '<b>The room waits for:</b> ' + lag.map((c) => esc(c.data.name) + ' <span class="muted">('
+      + INFO[c.id].lag.map((k) => esc(INFO[c.id].p.short[k])).join(', ') + ')</span>').join(' · ')
+      + '<br><span class="small muted">If a seat is stuck: <b>Play</b> to order in its place, tick <b>Computer</b> to hand it to a bot, untick '
+      + '<b>Others wait</b> so the room goes on without that chain, or <b>Open week ' + (open + 1) + ' anyway</b>.</span>';
+    w.classList.remove('hidden');
+  }else if(notIn.length && notIn.length < humanSeats.length){
+    w.innerHTML = '<b>Not joined yet:</b> ' + notIn.map((s) => esc(codeLabel(s))).join(' · ');
+    w.classList.remove('hidden');
+  }else w.classList.add('hidden');
+}
+function ago(t){
+  if(!t) return '—';
+  const s = Math.round((Date.now() - t) / 1000);
+  return s < 60 ? s + ' s ago' : s < 3600 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago';
+}
+function seatStatus(c, k){
+  const I = INFO[c.id]; if(!I) return '';
+  const s = seatCode(c.id, k), next = I.sim.next[k];
+  if(I.bots[k]) return '<span class="chip amber">computer</span>';
+  if(next > W()) return '<span class="chip green">finished</span>';
+  if(!(seen[s] && seen[s].lastSeen) && next === 1) return '<span class="chip">not joined</span>';
+  if(next <= I.sim.known) return '<span class="chip blue">week ' + next + ' · to order</span>';
+  return '<span class="chip green">week ' + (next - 1) + ' ordered ✓</span>';
+}
+
+function renderChains(){
+  if(!M) return;
+  const tb = $('c-table');
+  const fa = document.activeElement;
+  if(fa && tb.contains(fa) && fa.dataset && fa.dataset.k){ tb.dataset.stale = '1'; return; }   /* not under someone typing */
+  tb.dataset.stale = '';
+  const showCodes = $('c-codes').checked;
+  let h = '<thead><tr><th>Chain</th><th>Link</th><th>Player</th><th>Status</th><th>Last seen</th>'
+    + '<th title="Ticked: a bot orders for this seat">Computer</th><th>Seat</th>' + (showCodes ? '<th>Code</th><th>Password</th>' : '') + '</tr></thead>';
+  if(!chains.length) h += '<tbody><tr><td colspan="9" class="muted">No chain.</td></tr></tbody>';
+  chains.forEach((c) => {
+    const I = INFO[c.id]; if(!I) return;
+    const p = I.p, done = Math.min(I.closed, W());
+    h += '<tbody class="ch" data-c="' + esc(c.id) + '">';
+    for(let k = 0; k < LINKS; k++){
+      const s = seatCode(c.id, k), sn = seen[s] || {};
+      const old = sn.lastSeen && Date.now() - sn.lastSeen > 300000;
+      const isLag = !I.bots[k] && I.lag.indexOf(k) >= 0 && LINKS - I.lag.length > 0 && I.sim.next[k] <= I.sim.known
+        && [0, 1, 2, 3].some((j) => j !== k && I.sim.next[j] > I.sim.next[k]);
+      h += '<tr data-s="' + esc(s) + '" data-k-link="' + k + '" class="' + (isLag ? 'lag' : '') + (I.bots[k] ? ' bot' : '') + '">';
+      if(k === 0){
+        const status = I.finished ? '<b>Finished</b>' : !I.played ? 'Not started'
+          : '<b>Week ' + Math.min(done + 1, W()) + '</b>' + (I.lag.length ? ' · waiting for ' + I.lag.map((j) => esc(p.short[j])).join(', ') : '');
+        h += '<td rowspan="4" class="chaincell"><input type="text" data-k="name" maxlength="24" value="' + esc(c.data.name) + '" aria-label="Chain name">'
+          + '<div class="chips"><span class="chip blue">' + esc(p.label) + '</span>'
+          + '<span class="chip" title="customer demand">' + esc(DEMAND_KINDS[p.demand.kind].split(' —')[0]) + '</span></div>'
+          + '<div class="prog" title="' + done + ' of ' + W() + ' weeks closed"><i style="width:' + (done / W() * 100) + '%"></i></div>'
+          + '<div class="cstat">' + status + ' · ' + done + '/' + W() + '</div>'
+          + '<label class="waitbox" title="Ticked: the whole room waits for this chain before the next week opens"><input type="checkbox" data-c="wait"'
+          + (waitOf(c.id) ? ' checked' : '') + '> Others wait</label>'
+          + '<div class="acts"><button type="button" data-a="params">Parameters…</button>'
+          + '<button type="button" class="ghost" data-a="reset">Restart</button>'
+          + (!I.played ? '<button type="button" class="ghost danger" data-a="remove">Remove</button>' : '') + '</div></td>';
+      }
+      h += '<td class="lk">' + linkIcon(k, 20) + esc(p.short[k]) + '</td>'
+        + '<td class="player">' + esc(((c.data.players || {})[String(k + 1)]) || '—') + '</td>'
+        + '<td>' + seatStatus(c, k) + '</td>'
+        + '<td class="seen' + (old ? ' old' : '') + '">' + ago(sn.lastSeen) + '</td>'
+        + '<td><input type="checkbox" data-a="bot"' + (I.bots[k] ? ' checked' : '') + ' style="width:auto;min-height:0;" aria-label="Computer plays this seat"></td>'
+        + '<td class="links"><button type="button" data-a="play" title="Open the seat in a new tab and play in its place">Play ↗</button> '
+        + '<button type="button" data-a="link" title="Copy the link that signs this seat in">⧉ Link</button></td>'
+        + (showCodes ? '<td class="code">' + esc(s) + '</td><td class="pass"><input type="text" data-k="pass" value="' + esc(secrets[s] || '') + '"></td>' : '')
+        + '</tr>';
+    }
+    h += '</tbody>';
+  });
+  tb.innerHTML = h;
+  tb.querySelectorAll('tbody.ch').forEach((body) => {
+    const cid = body.dataset.c, c = chains.find((x) => x.id === cid);
+    const nm = body.querySelector('[data-k="name"]');
+    nm.addEventListener('change', () => saveChainName(cid, nm.value));
+    nm.addEventListener('keydown', (e) => { if(e.key === 'Enter') nm.blur(); });
+    body.querySelector('[data-c="wait"]').addEventListener('change', (e) => setWait(cid, e.target.checked));
+    body.querySelector('[data-a="params"]').onclick = () => editParams(c);
+    body.querySelector('[data-a="reset"]').onclick = () => resetChain(c);
+    const rm = body.querySelector('[data-a="remove"]'); if(rm) rm.onclick = () => removeChain(c);
+    body.querySelectorAll('tr[data-s]').forEach((tr) => {
+      const s = tr.dataset.s, k = Number(tr.dataset.kLink);
+      tr.querySelector('[data-a="bot"]').addEventListener('change', (e) => setBot(c, k, e.target.checked, e.target));
+      tr.querySelector('[data-a="link"]').onclick = () => copy(seatLink(s, secrets[s] || ''), 'Link for ' + c.data.name + ' — ' + INFO[cid].p.short[k] + ' copied');
+      tr.querySelector('[data-a="play"]').onclick = () => window.open(seatLink(s, secrets[s] || ''), '_blank');
+      const ps = tr.querySelector('[data-k="pass"]');
+      if(ps){ ps.addEventListener('change', () => savePass(s, ps.value)); ps.addEventListener('keydown', (e) => { if(e.key === 'Enter') ps.blur(); }); }
+    });
+  });
+}
+$('c-table').addEventListener('focusout', (e) => {
+  if(e.relatedTarget && $('c-table').contains(e.relatedTarget)) return;
+  setTimeout(() => { if($('c-table').dataset.stale) renderChains(); }, 30);
+});
+$('c-codes').addEventListener('change', renderChains);
+
+async function saveChainName(cid, v){
+  v = v.replace(/\s+/g, ' ').trim().slice(0, 24); if(!v) return;
+  try{ await S.setDoc(P.chain(current, cid), { name:v }, true); toast('Saved'); }catch(e){ fail(e); }
+}
+async function savePass(s, v){
+  v = v.trim().toLowerCase();
+  if(v.length < 4){ toast('Password too short — 4 characters at least'); renderChains(); return; }
+  try{
+    await S.setDoc(P.secret(current, s), { pass:v });
+    const cl = await S.listCol(P.claims(current), ['seat', '==', s]);
+    await runOps(cl.map((x) => ({ op:'delete', path:P.claim(current, x.id) })));
+    toast('Password changed — the player signs in again with it (or with the new link)');
+  }catch(e){ fail(e); }
+}
+/* "Others wait" for one chain; match.waitAny tells the players' pages
+   whether they need to look at the room at all */
+async function setWait(cid, on){
+  try{
+    const wait = Object.assign({}, (clockDoc && clockDoc.wait) || {}); wait[cid] = on;
+    await S.setDoc(P.clock(current), { wait:{ [cid]: on } }, true);
+    const any = chains.some((c) => wait[c.id] === true);
+    if(any !== !!M.waitAny) await S.updateDoc(P.match(current), { waitAny:any });
+  }catch(e){ fail(e); }
+}
+/* A seat handed to the computer orders by the bots' rule from the week it
+   has not ordered yet. Handed back, the weeks the bot played are written
+   down first, so the past never changes; the player takes over at the week
+   the chain is at. */
+function setBot(c, k, on, box){
+  const I = INFO[c.id], name = I.p.names[k], s = seatCode(c.id, k);
+  const next = I.sim.next[k];
+  const go = async () => {
+    try{
+      if(on){
+        await S.batch([
+          { op:'set', path:P.chain(current, c.id), merge:true, data:{ bots:{ [String(k + 1)]: true } } },
+          ...(clockDoc ? [{ op:'set', path:P.clock(current), merge:true, data:{ done:{ [s]: null } } }] : [])
+        ]);
+        toast(name + ' is played by the computer');
+      }else{
+        const upto = Math.min(I.sim.known - 1, W());
+        const written = ordersOf(c.id)[k], add = {};
+        for(let w = 1; w <= upto; w++) if(written[w] === undefined && I.sim.links[k].order[w] !== undefined) add[w] = I.sim.links[k].order[w];
+        await S.batch([
+          { op:'set', path:P.orders(current, c.id), merge:true, data:{ ['o' + (k + 1)]: add } },
+          { op:'set', path:P.chain(current, c.id), merge:true, data:{ bots:{ [String(k + 1)]: false } } },
+          ...(clockDoc ? [{ op:'set', path:P.clock(current), merge:true, data:{ done:{ [s]: Math.max(0, upto) } } }] : [])
+        ]);
+        toast(name + ' is back with its player, from week ' + (upto + 1));
+      }
+    }catch(e){ fail(e); }
+  };
+  if(on && I.played && next <= W()){
+    box.checked = false;
+    confirmBox('Hand the ' + name + ' to the computer?', 'From week ' + next + ', a bot orders for this seat, the way a typical player does. '
+      + 'Its player sees the board but can no longer order. Untick the box to hand the seat back.', 'Hand it over', false, go);
+  }else go();
+}
+function resetChain(c){
+  confirmBox('Restart ' + c.data.name + '?', 'Every order of this chain is erased and its four seats start again from the briefing. '
+    + 'Its players\' screens follow straight away. This cannot be undone.', 'Restart the chain', true, async () => {
+      const done = {};
+      botsOf(c).forEach((b, k) => { done[seatCode(c.id, k)] = b ? null : 0; });
+      await S.batch([
+        { op:'set', path:P.orders(current, c.id), data:{ o1:{}, o2:{}, o3:{}, o4:{} } },
+        { op:'set', path:P.chain(current, c.id), merge:true, data:{ resetAt:Date.now() } },
+        ...(clockDoc ? [{ op:'set', path:P.clock(current), merge:true, data:{ done } }] : [])
+      ]);
+      toast(c.data.name + ' restarted');
+    });
+}
+function removeChain(c){
+  confirmBox('Remove ' + c.data.name + '?', 'The chain, its four seats and their codes are deleted; any device signed in to one of its seats is signed out.',
+    'Remove', true, async () => {
+      const ops = [];
+      for(let k = 0; k < LINKS; k++){
+        const s = seatCode(c.id, k);
+        const cl = await S.listCol(P.claims(current), ['seat', '==', s]);
+        cl.forEach((x) => ops.push({ op:'delete', path:P.claim(current, x.id) }));
+        ops.push({ op:'delete', path:P.code(s) }, { op:'delete', path:P.secret(current, s) }, { op:'delete', path:P.seen(current, s) });
+      }
+      await runOps(ops, 5);
+      const done = {}; for(let k = 0; k < LINKS; k++) done[seatCode(c.id, k)] = null;
+      await S.batch([
+        { op:'delete', path:P.orders(current, c.id) }, { op:'delete', path:P.chain(current, c.id) },
+        ...(clockDoc ? [{ op:'set', path:P.clock(current), merge:true, data:{ done, wait:{ [c.id]: null } } }] : []),
+        { op:'update', path:P.match(current), data:{ chainCount:Math.max(0, chains.length - 1) } }
+      ]);
+    });
+}
+
+/* ------------------------------------------------------------ results */
+function renderResults(){
+  if(!M) return;
+  const rows = chains.filter((c) => INFO[c.id] && INFO[c.id].played).map((c) => ({ c, I:INFO[c.id] }));
+  rows.sort((a, b) => a.I.st.total / Math.max(1, a.I.st.weeks) - b.I.st.total / Math.max(1, b.I.st.weeks));
+  $('r-note').textContent = allFinished() ? 'final' : 'to date — the cost of each chain over the weeks it has closed';
+  let h = '<thead><tr><th>#</th><th>Chain</th><th>Product</th><th class="n">Weeks</th><th class="n">Chain cost</th>'
+    + '<th class="n">Maker</th><th class="n">Central</th><th class="n">Regional</th><th class="n">Store</th>'
+    + '<th class="n" title="How much more the maker\'s orders swing than customer demand">Wave at the maker</th><th class="n">Biggest backlog</th></tr></thead><tbody>';
+  if(!rows.length) h += '<tr><td colspan="11" class="muted">No chain has played yet.</td></tr>';
+  rows.forEach((x, i) => {
+    const st = x.I.st, p = x.I.p;
+    const amp = st.links[0].amplification;
+    h += '<tr><td>' + (i + 1) + '</td><td><b>' + esc(x.c.data.name) + '</b></td><td>' + esc(p.label) + '</td>'
+      + '<td class="n">' + st.weeks + '</td><td class="n"><b>' + esc(money(st.total, p)) + '</b></td>'
+      + st.links.map((l) => '<td class="n">' + esc(money(l.cost, p)) + '</td>').join('')
+      + '<td class="n">' + (amp == null ? '—' : '× ' + amp.toFixed(1)) + '</td>'
+      + '<td class="n">' + fmt(Math.max(...st.links.map((l) => l.maxBack))) + '</td></tr>';
+  });
+  $('r-table').innerHTML = h + '</tbody>';
+}
+function maybeFinish(){
+  if(!M || !M.started) return;
+  const fin = allFinished();
+  if(fin !== !!M.finished) S.updateDoc(P.match(current), { finished:fin }).catch(() => {});
+}
+
+/* The clock document follows the orders: a seat's hand is the last week it
+   has ordered (null for a bot), never moved back here - only a restart
+   does that. Players write their own hand with each order; this catches
+   up with anything a page could not write, and drops removed chains. */
+function reconcile(){
+  clearTimeout(recTimer);
+  recTimer = setTimeout(async () => {
+    if(!current || !M || clockDoc === undefined) return;
+    const m = current;
+    try{
+      if(clockDoc === null){
+        const done = {}, wait = {};
+        chains.forEach((c) => { wait[c.id] = false; botsOf(c).forEach((b, k) => { done[seatCode(c.id, k)] = b ? null : (INFO[c.id] ? INFO[c.id].sim.next[k] - 1 : 0); }); });
+        await S.setDoc(P.clock(m), { done, wait });
+        return;
+      }
+      const cd = clockDoc.done || {}, cw = clockDoc.wait || {}, patch = { done:{}, wait:{} };
+      let n = 0;
+      chains.forEach((c) => {
+        if(!INFO[c.id]) return;
+        if(cw[c.id] === undefined || cw[c.id] === null){ patch.wait[c.id] = false; n++; }
+        botsOf(c).forEach((b, k) => {
+          const s = seatCode(c.id, k), want = b ? null : INFO[c.id].sim.next[k] - 1;
+          if(b && cd[s] !== null){ patch.done[s] = null; n++; }
+          else if(!b && (cd[s] === null || cd[s] === undefined || cd[s] < want)){ patch.done[s] = want; n++; }
+        });
+      });
+      Object.keys(cw).forEach((cid) => { if(cw[cid] !== null && !chains.some((c) => c.id === cid)){ patch.wait[cid] = null; n++; } });
+      if(n && current === m) await S.setDoc(P.clock(m), patch, true);
+    }catch(e){ console.warn('clock not updated', e); }
+  }, 1500);
+}
+
+/* ----------------------------------------------------------- controls */
+$('m-name').addEventListener('change', () => {
+  const v = $('m-name').value.trim(); if(!v) return;
+  S.updateDoc(P.match(current), { name:v }).then(() => toast('Renamed')).catch(fail);
+});
+$('b-start').onclick = () => {
+  const notIn = [];
+  chains.forEach((c) => botsOf(c).forEach((b, k) => { const s = seatCode(c.id, k); if(!b && !(seen[s] && seen[s].lastSeen)) notIn.push(s); }));
+  confirmBox('Start the game?', 'Week 1 is already open to every seat. Starting lets week 2 open in each chain as soon as its four links have ordered week 1.'
+    + (notIn.length ? ' <b>' + notIn.length + ' ' + plural(notIn.length, 'seat has', 'seats have') + ' not joined yet</b> — their chains wait for them, '
+      + 'or tick <b>Computer</b> on those seats.' : ''),
+    'Start', false, () => S.updateDoc(P.match(current), { started:true, startedAt:Date.now(), paused:false, holdWeek:null }));
+};
+$('b-pause').onclick = () => {
+  const open = openWeek(M, roomList());
+  S.updateDoc(P.match(current), { paused:true, holdWeek:open }).then(() => toast('Every chain stops at the end of week ' + open)).catch(fail);
+};
+$('b-resume').onclick = () => S.updateDoc(P.match(current), { paused:false, holdWeek:null }).catch(fail);
+$('b-force').onclick = () => {
+  const open = openWeek(M, roomList()), lag = laggards();
+  confirmBox('Open week ' + (open + 1) + ' now?', 'The chains that have closed week ' + open + ' go on. <b>'
+    + lag.map((c) => esc(c.data.name)).join(', ') + '</b> keep' + (lag.length === 1 ? 's' : '') + ' playing at their own pace and catch up.',
+    'Open week ' + (open + 1), false, () => S.updateDoc(P.match(current), { forceWeek:open + 1 }));
+};
+$('b-reveal').onclick = () => {
+  if(M.revealed){ S.updateDoc(P.match(current), { revealed:false }).catch(fail); return; }
+  const left = chains.filter((c) => INFO[c.id] && !INFO[c.id].finished).length;
+  confirmBox('Show the players the whole chain?', 'On their end screen, each player sees what the customers really bought, what every link of '
+    + 'their chain ordered, and the cost of each link.' + (left ? ' <b>' + left + ' ' + plural(left, 'chain has', 'chains have')
+    + ' not finished</b> — they will see it once they do.' : ''), 'Show it', false, () => S.updateDoc(P.match(current), { revealed:true }));
+};
+$('b-del').onclick = () => confirmBox('Delete "' + M.name + '"?',
+  'The match, its chains, seats, codes, passwords and every order are deleted for good.', 'Delete the match', true, deleteMatch);
+async function deleteMatch(){
+  const id = current, ops = [];
+  const cl = await S.listCol(P.claims(id));
+  chains.forEach((c) => {
+    for(let k = 0; k < LINKS; k++){
+      const s = seatCode(c.id, k);
+      ops.push({ op:'delete', path:P.code(s) }, { op:'delete', path:P.secret(id, s) }, { op:'delete', path:P.seen(id, s) });
+    }
+    ops.push({ op:'delete', path:P.orders(id, c.id) }, { op:'delete', path:P.chain(id, c.id) });
+  });
+  cl.forEach((x) => ops.push({ op:'delete', path:P.claim(id, x.id) }));
+  if(clockDoc) ops.push({ op:'delete', path:P.clock(id) });
+  await runOps(ops, 5);
+  await S.deleteDoc(P.match(id));
+  localStorage.removeItem('cr.admin.match');
+  closeMatch();
+  toast('Match deleted');
+}
+$('b-links').onclick = () => {
+  const text = 'CHAIN REACTION — ' + M.name + '\nOne link per seat: send each player their own link (it signs them in).\n\n'
+    + chains.map((c) => {
+      const p = INFO[c.id].p, bots = botsOf(c);
+      return '== ' + c.data.name + ' (' + p.label + ')\n' + [0, 1, 2, 3].map((k) => {
+        const s = seatCode(c.id, k);
+        return p.names[k] + (bots[k] ? ' — played by the computer' : '\n' + seatLink(s, secrets[s] || '') + '\ncode ' + codeLabel(s) + ' · password ' + (secrets[s] || ''));
+      }).join('\n\n');
+    }).join('\n\n');
+  copy(text, 'All seat links copied');
+};
+$('b-cards').onclick = () => {
+  const where = playAddress(), cards = [];
+  chains.forEach((c) => {
+    const p = INFO[c.id].p, bots = botsOf(c);
+    for(let k = 0; k < LINKS; k++){
+      if(bots[k]) continue;
+      const s = seatCode(c.id, k);
+      cards.push('<div class="tcard"><div><div class="b">CHAIN REACTION</div><div class="nm">' + esc(p.names[k]) + '</div>'
+        + '<div class="ch">Chain ' + esc(c.data.name) + ' · ' + esc(p.label) + '</div></div>'
+        + '<div class="row"><div class="lab">Go to</div><div class="url">' + esc(where) + '</div></div>'
+        + '<div class="row"><div class="lab">Code</div><div class="val">' + esc(codeLabel(s)) + '</div></div>'
+        + '<div class="row"><div class="lab">Password</div><div class="val">' + esc(secrets[s] || '') + '</div></div></div>');
+    }
+  });
+  let html = '';
+  for(let i = 0; i < cards.length; i += 8) html += '<div class="tpage">' + cards.slice(i, i + 8).join('') + '</div>';
+  $('cards').innerHTML = html;
+  window.print();
+};
+$('b-settings').onclick = () => {
+  modal((box, close) => {
+    const minW = Math.max(MIN_WEEKS, ...chains.map((c) => INFO[c.id] ? INFO[c.id].closed + 1 : 0));
+    box.innerHTML = '<h2>Length of the game</h2>'
+      + '<div class="field"><label for="st-weeks">Weeks</label><input id="st-weeks" type="number" min="' + minW + '" max="' + MAX_WEEKS + '" value="' + W() + '"></div>'
+      + '<div class="checks"><label><input type="checkbox" id="st-show"' + (M.showWeeks ? ' checked' : '') + '> Players see how many weeks the game lasts</label></div>'
+      + '<p class="small muted">Classic advice: keep it hidden, or the last weeks get played differently ("why order now, the game ends"). '
+      + (M.started ? 'The game has started: it can be made longer, not shorter than week ' + minW + '.' : '') + '</p>'
+      + '<div class="row" style="justify-content:flex-end;margin-top:12px;"><button type="button" class="ghost" data-x>Cancel</button>'
+      + '<button type="button" class="primary" data-ok>Save</button></div>';
+    box.querySelector('[data-x]').onclick = close;
+    box.querySelector('[data-ok]').onclick = async () => {
+      const w = Math.max(minW, Math.min(MAX_WEEKS, Math.floor(Number(box.querySelector('#st-weeks').value)) || DEFAULT_WEEKS));
+      try{ await S.updateDoc(P.match(current), { weeks:w, showWeeks:box.querySelector('#st-show').checked }); close(); toast('Saved'); }catch(e){ fail(e); }
+    };
+  });
+};
+$('b-facs').onclick = () => {
+  modal((box, close) => {
+    box.innerHTML = '<h2>Who runs this match</h2><p class="muted small">An admin sees and runs only the matches it is on; '
+      + 'super admins see every match.</p>'
+      + '<div class="checks">' + activeAdmins().map((a) => '<label><input type="checkbox" value="' + esc(a.id) + '"'
+        + ((M.facilitators || []).indexOf(a.id) >= 0 ? ' checked' : '') + '> ' + esc(nameOfAdmin(a))
+        + ' <span class="small muted">' + esc(emailToLogin(a.data.email)) + ' · ' + esc(ROLE_LABEL[a.data.role]) + '</span></label>').join('') + '</div>'
+      + '<div class="row" style="justify-content:flex-end;margin-top:16px;"><button type="button" class="ghost" data-x>Cancel</button>'
+      + '<button type="button" class="primary" data-ok>Save</button></div>';
+    box.querySelector('[data-x]').onclick = close;
+    box.querySelector('[data-ok]').onclick = async () => {
+      const ids = Array.from(box.querySelectorAll('input:checked')).map((i) => i.value);
+      if(!isSuper() && ids.indexOf(me.uid) < 0){ toast('Keep yourself on the match, or you lose access to it'); return; }
+      try{ await S.updateDoc(P.match(current), { facilitators:ids }); close(); }catch(e){ fail(e); }
+    };
+  });
+};
+
+/* ------------------------------------------------ chains and their codes */
+/* a city no chain holds yet (one read: its first seat's code); three
+   letters stand in once every city is taken */
+async function freeCity(used){
+  for(const city of cityOrder()){
+    if(used.has(city)) continue;
+    if(await S.getDoc(P.code(seatCode(city, 0)))) continue;
+    used.add(city); return city;
+  }
+  for(let i = 0; i < 12; i++){
+    const c = randomPrefix();
+    if(used.has(c)) continue;
+    if(!(await S.getDoc(P.code(seatCode(c, 0))))){ used.add(c); return c; }
+  }
+  throw new Error('No free code: delete an old match and try again.');
+}
+function chainOps(m, city, order, params, bots, withClock){
+  const ops = [
+    { op:'set', path:P.chain(m, city), data:{ name:cityName(city), order, params, createdAt:Date.now(), resetAt:0,
+      bots:{ '1':!!bots[0], '2':!!bots[1], '3':!!bots[2], '4':!!bots[3] }, players:{} } },
+    { op:'set', path:P.orders(m, city), data:{ o1:{}, o2:{}, o3:{}, o4:{} } }
+  ];
+  const done = {};
+  for(let k = 0; k < LINKS; k++){
+    const s = seatCode(city, k);
+    ops.push({ op:'set', path:P.secret(m, s), data:{ pass:newPassword() } }, { op:'set', path:P.code(s), data:{ match:m, chain:city, link:k } });
+    done[s] = bots[k] ? null : 0;
+  }
+  if(withClock) ops.push({ op:'set', path:P.clock(m), merge:true, data:{ done, wait:{ [city]: false } } });
+  return ops;
+}
+$('b-addchain').onclick = async () => {
+  try{
+    const used = new Set(chains.map((c) => c.id));
+    const city = await freeCity(used);
+    const n = Math.max(M.nextChain || 0, chains.reduce((a, c) => Math.max(a, c.data.order || 0), 0) + 1);
+    const base = chains.length ? chains[chains.length - 1].data.params : presetParams(M.product || 'bag');
+    await S.updateDoc(P.match(current), { nextChain:n + 1, chainCount:chains.length + 1 });
+    await runOps(chainOps(current, city, n, normalize(base), [false, false, false, false], !!clockDoc), 5);
+    toast('Chain ' + cityName(city) + ' added' + (M.started ? ' — it starts at week 1, at its own pace' : ''));
+  }catch(e){ fail(e); }
+};
+
+$('btn-new').onclick = () => {
+  modal((box, close) => {
+    box.innerHTML = '<h2>New match</h2>'
+      + '<div class="field"><label for="nm-name">Name</label><input id="nm-name" type="text" placeholder="e.g. Ops seminar — 12 Nov — room A"></div>'
+      + '<div class="pcols"><div class="field"><label for="nm-n">Number of chains</label><input id="nm-n" type="number" min="1" max="15" value="3"></div>'
+      + '<div class="field"><label for="nm-weeks">Weeks</label><input id="nm-weeks" type="number" min="' + MIN_WEEKS + '" max="' + MAX_WEEKS + '" value="' + DEFAULT_WEEKS + '"></div></div>'
+      + '<div class="field"><label for="nm-prod">Product</label><select id="nm-prod">' + PRODUCT_KEYS.map((k) => '<option value="' + k + '">'
+        + esc(PRODUCTS[k].label) + ' — ' + esc(PRODUCTS[k].tagline) + '</option>').join('') + '</select>'
+      + '<p class="small muted" style="margin:4px 0 0;">Every chain starts with it; each chain\'s parameters (names, delays, costs, demand) can be changed afterwards.</p></div>'
+      + '<div class="field"><label>Played by the computer in every chain</label><div class="checks" id="nm-bots"></div>'
+      + '<p class="small muted" style="margin:4px 0 0;">For fewer players than seats: e.g. 3 players a chain, the computer plays the maker. Can be changed seat by seat later.</p></div>'
+      + '<div class="field"><label>Admins on this match</label><div class="checks">' + activeAdmins().map((a) =>
+          '<label><input type="checkbox" class="fac" value="' + esc(a.id) + '"' + (a.id === me.uid ? ' checked' : '') + '> '
+          + esc(nameOfAdmin(a)) + (a.data.role === SUPER ? ' <span class="small muted">(super admin — sees every match anyway)</span>' : '')
+          + '</label>').join('') + '</div></div>'
+      + '<p id="nm-sum" class="small"></p><p id="nm-err" class="err hidden"></p>'
+      + '<div class="row" style="justify-content:flex-end;margin-top:12px;"><button type="button" class="ghost" data-x>Cancel</button>'
+      + '<button type="button" class="primary" data-ok>Create</button></div>';
+    const botsBox = box.querySelector('#nm-bots');
+    const drawBots = () => {
+      const pr = presetParams(box.querySelector('#nm-prod').value);
+      const was = Array.from(botsBox.querySelectorAll('input')).map((i) => i.checked);
+      botsBox.innerHTML = [0, 1, 2, 3].map((k) => '<label style="display:inline-flex;margin-right:16px;"><input type="checkbox" data-k="' + k + '"'
+        + (was[k] ? ' checked' : '') + '> ' + esc(pr.names[k]) + '</label>').join('');
+      botsBox.querySelectorAll('input').forEach((i) => i.addEventListener('change', sum));
+      sum();
+    };
+    const nOf = () => Math.max(1, Math.min(15, Math.floor(Number(box.querySelector('#nm-n').value)) || 1));
+    const sum = () => {
+      const bots = Array.from(botsBox.querySelectorAll('input')).filter((i) => i.checked).length;
+      const ppl = nOf() * (4 - bots);
+      box.querySelector('#nm-sum').innerHTML = '<b>' + nOf() + ' ' + plural(nOf(), 'chain', 'chains') + '</b> · <b>' + ppl + ' ' + plural(ppl, 'player', 'players')
+        + '</b>, each on their own computer' + (bots ? ' · the computer plays ' + bots + ' ' + plural(bots, 'seat', 'seats') + ' a chain' : '') + '.';
+    };
+    box.querySelector('#nm-prod').addEventListener('change', drawBots);
+    box.querySelector('#nm-n').addEventListener('input', sum);
+    drawBots();
+    box.querySelector('[data-x]').onclick = close;
+    box.querySelector('[data-ok]').onclick = async () => {
+      const name = box.querySelector('#nm-name').value.trim() || 'Match ' + new Date().toLocaleDateString('fr-FR');
+      const n = nOf(), product = box.querySelector('#nm-prod').value;
+      const weeks = Math.max(MIN_WEEKS, Math.min(MAX_WEEKS, Math.floor(Number(box.querySelector('#nm-weeks').value)) || DEFAULT_WEEKS));
+      const bots = [0, 1, 2, 3].map((k) => !!botsBox.querySelector('input[data-k="' + k + '"]').checked);
+      let facs = Array.from(box.querySelectorAll('input.fac:checked')).map((i) => i.value);
+      if(!isSuper() && facs.indexOf(me.uid) < 0) facs.push(me.uid);
+      const ok = box.querySelector('[data-ok]'); ok.disabled = true; ok.textContent = 'Creating…';
+      try{
+        const used = new Set(), cities = [];
+        for(let i = 0; i < n; i++) cities.push(await freeCity(used));
+        const id = newMatchId();
+        await S.batch([{ op:'set', path:P.match(id), data:{ name, createdAt:Date.now(), createdBy:me.uid, facilitators:facs,
+          started:false, paused:false, holdWeek:null, forceWeek:0, revealed:false, finished:false, waitAny:false,
+          weeks, showWeeks:false, product, chainCount:n, nextChain:n + 1 } }]);
+        let clockMade = true;
+        try{ await S.setDoc(P.clock(id), { done:{}, wait:{} }); }
+        catch(e){ clockMade = false; console.warn('no clock document (security rules older than this page?)', e); }
+        const params = presetParams(product);
+        for(let i = 0; i < n; i++) await runOps(chainOps(id, cities[i], i + 1, params, bots, clockMade), 5);
+        close();
+        openMatch(id);
+      }catch(e){ ok.disabled = false; ok.textContent = 'Create';
+        const er = box.querySelector('#nm-err'); er.textContent = S.explain(e); er.classList.remove('hidden'); }
+    };
+  });
+};
+
+/* -------------------------------------------------- chain parameters */
+function editParams(c){
+  const I = INFO[c.id], locked = I.played;
+  let p = JSON.parse(JSON.stringify(I.p));
+  modal((box, close) => {
+    let chart = null;
+    const field = (id, label, val, attrs) => '<div class="field"><label for="' + id + '">' + label + '</label><input id="' + id + '" '
+      + (attrs || 'type="text"') + ' value="' + esc(val) + '"' + (locked ? ' disabled' : '') + '></div>';
+    const num = (key, k, step) => '<input type="number" data-arr="' + key + '" data-i="' + k + '" step="' + (step || 1) + '" min="0" value="'
+      + esc(p[key][k]) + '"' + (locked ? ' disabled' : '') + '>';
+    const draw = () => {
+      if(chart){ chart.destroy(); chart = null; }
+      const d = p.demand;
+      const df = (key, label) => '<div class="field"><label for="dm-' + key + '">' + label + '</label><input id="dm-' + key + '" type="number" min="0" data-dem="'
+        + key + '" value="' + esc(d[key]) + '"' + (locked ? ' disabled' : '') + '></div>';
+      let dem = '';
+      if(d.kind === 'step') dem = df('base', 'Before') + df('to', 'After') + df('at', 'From week');
+      else if(d.kind === 'season') dem = df('base', 'Normal') + df('peak', 'Peak') + df('start', 'Rise from week') + df('rise', 'Weeks rising')
+        + df('len', 'Weeks at peak') + df('fall', 'Weeks falling');
+      else if(d.kind === 'launch') dem = df('base', 'Before') + df('peak', 'Rush') + df('at', 'From week') + df('len', 'Weeks of rush') + df('to', 'Then');
+      else dem = '<div class="field" style="flex:1;"><label for="dm-values">Week by week (the last value holds)</label><input id="dm-values" type="text" value="'
+        + esc(d.values.join(', ')) + '"' + (locked ? ' disabled' : '') + '></div>';
+      box.innerHTML = '<h2>Parameters — ' + esc(c.data.name) + '</h2>'
+        + (locked ? '<div class="banner">This chain has started: its parameters are locked, so every page replays the same weeks. '
+          + '<b>Restart</b> the chain to change them.</div>' : '')
+        + '<div class="pcols"><div class="field"><label for="pp-prod">Start from a product</label><select id="pp-prod"' + (locked ? ' disabled' : '') + '>'
+        + PRODUCT_KEYS.map((k) => '<option value="' + k + '"' + (k === p.product ? ' selected' : '') + '>' + esc(PRODUCTS[k].label) + '</option>').join('')
+        + (p.product === 'custom' ? '<option value="custom" selected>Custom</option>' : '') + '</select></div>'
+        + field('pp-label', 'Product name (shown to players)', p.label) + '</div>'
+        + '<table class="pgrid"><thead><tr><th></th>' + [0, 1, 2, 3].map((k) => '<th>Link ' + (k + 1) + '</th>').join('') + '</tr></thead><tbody>'
+        + '<tr><td>Name</td>' + [0, 1, 2, 3].map((k) => '<td><input type="text" data-arr="names" data-i="' + k + '" value="' + esc(p.names[k]) + '"'
+          + (locked ? ' disabled' : '') + '></td>').join('') + '</tr>'
+        + '<tr><td>Short name</td>' + [0, 1, 2, 3].map((k) => '<td><input type="text" maxlength="14" data-arr="short" data-i="' + k + '" value="'
+          + esc(p.short[k]) + '"' + (locked ? ' disabled' : '') + '></td>').join('') + '</tr>'
+        + '<tr><td title="Link 1: weeks before production starts. Others: weeks for an order to reach the supplier">Order delay (wk)</td>'
+          + [0, 1, 2, 3].map((k) => '<td>' + num('info', k) + '</td>').join('') + '</tr>'
+        + '<tr><td title="Link 1: production time. Others: transport from the supplier">Production / transport (wk)</td>'
+          + [0, 1, 2, 3].map((k) => '<td>' + num('ship', k) + '</td>').join('') + '</tr>'
+        + '<tr><td>Stock cost / unit / wk</td>' + [0, 1, 2, 3].map((k) => '<td>' + num('hold', k, 0.1) + '</td>').join('') + '</tr>'
+        + '<tr><td>Backlog cost / unit / wk</td>' + [0, 1, 2, 3].map((k) => '<td>' + num('back', k, 0.1) + '</td>').join('') + '</tr>'
+        + '<tr><td>Stock at the start</td>' + [0, 1, 2, 3].map((k) => '<td>' + num('stock0', k) + '</td>').join('') + '</tr>'
+        + '</tbody></table>'
+        + '<div class="checks"><label><input type="checkbox" id="pp-lost"' + (p.lostSales ? ' checked' : '') + (locked ? ' disabled' : '')
+        + '> At link 4, a client who finds nothing leaves: the sale is lost (its cost, once per sale, is link 4\'s backlog cost)</label></div>'
+        + '<div class="pcols">' + field('pp-cust', 'Customers (name)', p.customer) + '<div class="pcols">' + field('pp-unit', 'Unit (plural)', p.unit)
+        + field('pp-unit1', 'Unit (one)', p.unit1) + '</div></div>'
+        + '<div class="pcols">' + field('pp-cur', 'Currency', p.currency) + field('pp-flow', 'Weekly flow at the start (orders, deliveries, demand)', p.flow0, 'type="number" min="0"') + '</div>'
+        + '<h3 style="font-size:16px;margin:8px 0 6px;">Customer demand</h3>'
+        + '<div class="field"><select id="pp-dkind"' + (locked ? ' disabled' : '') + '>' + Object.keys(DEMAND_KINDS).map((k) => '<option value="' + k + '"'
+          + (k === d.kind ? ' selected' : '') + '>' + esc(DEMAND_KINDS[k]) + '</option>').join('') + '</select></div>'
+        + '<div class="dem-fields">' + dem + '</div><div id="pp-chart"></div>'
+        + field('pp-story', 'What happened at the counter (told in the debrief, never to players before)', p.story)
+        + '<p id="pp-err" class="err hidden"></p>'
+        + '<div class="row" style="justify-content:space-between;margin-top:12px;">'
+        + (locked ? '<span></span>' : '<label class="small" style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600;"><input type="checkbox" id="pp-all" style="width:auto;min-height:0;"> Apply to every chain that has not started</label>')
+        + '<div class="row"><button type="button" class="ghost" data-x>' + (locked ? 'Close' : 'Cancel') + '</button>'
+        + (locked ? '' : '<button type="button" class="primary" data-ok>Save</button>') + '</div></div>';
+      chart = mountChart(box.querySelector('#pp-chart'), { theme:'light', weeks:W(), height:150, legend:false, endLabels:false,
+        series:[{ name:'Demand', color:DEMAND_COLOR.light, values:demandSeries(normalize(p).demand, W()), dash:true }] });
+      wire();
+    };
+    const read = () => {
+      box.querySelectorAll('[data-arr]').forEach((i) => {
+        const key = i.dataset.arr, k = Number(i.dataset.i);
+        p[key][k] = i.type === 'number' ? Number(i.value) : i.value;
+      });
+      const g = (id) => box.querySelector('#' + id);
+      p.label = g('pp-label').value; p.customer = g('pp-cust').value; p.unit = g('pp-unit').value; p.unit1 = g('pp-unit1').value;
+      p.currency = g('pp-cur').value; p.flow0 = Number(g('pp-flow').value); p.story = g('pp-story').value;
+      p.lostSales = g('pp-lost').checked;
+      box.querySelectorAll('[data-dem]').forEach((i) => { p.demand[i.dataset.dem] = Number(i.value); });
+      const dv = g('dm-values'); if(dv) p.demand.values = dv.value;
+      if(p.product !== 'custom'){
+        const pre = presetParams(p.product), q = normalize(p);
+        const same = ['info', 'ship', 'hold', 'back', 'stock0', 'names'].every((k) => JSON.stringify(pre[k]) === JSON.stringify(q[k]))
+          && pre.lostSales === q.lostSales && JSON.stringify(pre.demand) === JSON.stringify(q.demand);
+        if(!same) p.product = 'custom';
+      }
+      p = normalize(p);
+    };
+    const wire = () => {
+      box.querySelector('[data-x]').onclick = () => { if(chart) chart.destroy(); close(); };
+      if(locked) return;
+      box.querySelector('#pp-prod').addEventListener('change', (e) => {
+        if(e.target.value === 'custom') return;
+        p = presetParams(e.target.value); draw();
+      });
+      box.querySelector('#pp-dkind').addEventListener('change', (e) => {
+        read();
+        const base = p.demand.base != null ? p.demand.base : p.flow0;
+        const k = e.target.value;
+        p.demand = k === 'step' ? { kind:k, base, to:base * 2, at:5 } : k === 'season' ? { kind:k, base, peak:base * 2, start:9, rise:3, len:4, fall:2 }
+          : k === 'launch' ? { kind:k, base, peak:base * 3, at:5, len:4, to:base * 2 } : { kind:k, values:demandSeries(p.demand, Math.min(W(), 40)).slice(1) };
+        p = normalize(p); draw();
+      });
+      box.querySelectorAll('[data-dem], #dm-values').forEach((i) => i.addEventListener('change', () => { read(); draw(); }));
+      box.querySelector('[data-ok]').onclick = async () => {
+        read();
+        try{
+          const targets = box.querySelector('#pp-all').checked ? chains.filter((x) => !INFO[x.id].played) : [c];
+          /* update, not a merge: params is replaced as a whole (no stale keys) */
+          await runOps(targets.map((x) => ({ op:'update', path:P.chain(current, x.id), data:{ params:p } })), 5);
+          if(chart) chart.destroy();
+          close(); toast(targets.length > 1 ? 'Saved for ' + targets.length + ' chains' : 'Saved');
+        }catch(e){ const er = box.querySelector('#pp-err'); er.textContent = S.explain(e); er.classList.remove('hidden'); }
+      };
+    };
+    draw();
+  }, 'wide');
+}
+
+/* --------------------------------------------- admin accounts (super) */
+$('btn-users').onclick = () => {
+  modal((box, close) => {
+    const draw = () => {
+      box.innerHTML = '<h2>Admins</h2>'
+        + '<table class="grid" style="margin-bottom:16px;"><thead><tr><th>Name</th><th>Login</th><th>Role</th><th></th></tr></thead><tbody>'
+        + admins.map((a) => '<tr><td>' + esc(a.data.name || '') + '</td><td class="code">' + esc(emailToLogin(a.data.email)) + '</td><td>'
+          + esc(ROLE_LABEL[a.data.role] || a.data.role) + '</td><td style="white-space:nowrap;">' + (a.id === me.uid ? '' : (a.data.role === REVOKED
+              ? '<button type="button" class="ghost" data-back="' + esc(a.id) + '">Give access back</button>'
+              : '<button type="button" class="ghost danger" data-rm="' + esc(a.id) + '">Remove access</button>')) + '</td></tr>').join('')
+        + '</tbody></table>'
+        + '<h3 style="font-size:16px;margin-bottom:8px;">Name a new admin</h3>'
+        + '<div class="field"><label for="u-name">Name</label><input id="u-name" type="text"></div>'
+        + '<div class="field"><label for="u-email">Login (e.g. <i>marie</i>) or e-mail</label>'
+        + '<input id="u-email" type="text" autocapitalize="none" spellcheck="false"></div>'
+        + '<div class="field"><label for="u-pass">Password (6+ characters — give it to them)</label><input id="u-pass" type="text" value="' + newPassword() + newPassword().slice(0, 2) + '"></div>'
+        + '<div class="field"><label for="u-role">Role</label><select id="u-role"><option value="admin">Admin — runs the matches it is put on</option>'
+        + '<option value="superadmin">Super admin — every match, names admins</option></select></div>'
+        + '<p class="small muted">A plain login has no mailbox, so its password cannot be reset by e-mail: to change it, '
+        + 'remove the access and name the person again under a new login.</p>'
+        + '<p id="u-err" class="err hidden"></p>'
+        + '<div class="row" style="justify-content:flex-end;"><button type="button" class="ghost" data-x>Close</button>'
+        + '<button type="button" class="primary" data-ok>Create the account</button></div>';
+      box.querySelector('[data-x]').onclick = close;
+      box.querySelectorAll('[data-rm]').forEach((b) => b.onclick = async () => {
+        try{ await S.setDoc(P.admin(b.dataset.rm), { role:REVOKED }, true); toast('Access removed'); setTimeout(draw, 200); }catch(e){ fail(e); }
+      });
+      box.querySelectorAll('[data-back]').forEach((b) => b.onclick = async () => {
+        try{ await S.setDoc(P.admin(b.dataset.back), { role:ADMIN }, true); toast('Access given back'); setTimeout(draw, 200); }catch(e){ fail(e); }
+      });
+      box.querySelector('[data-ok]').onclick = async () => {
+        const name = box.querySelector('#u-name').value.trim(), raw = box.querySelector('#u-email').value;
+        const email = loginToEmail(raw), pass = box.querySelector('#u-pass').value.trim();
+        const role = box.querySelector('#u-role').value;
+        try{
+          if(!name || !email) throw { message:'Fill in the name and a login or e-mail.' };
+          const uid = await S.createLogin(email, pass);
+          await S.setDoc(P.admin(uid), { role, name, email, createdAt:Date.now() });
+          copy('Chain Reaction — admin\n' + location.origin + location.pathname + '\nlogin: ' + emailToLogin(email) + '\npassword: ' + pass,
+            name + ' can now sign in — login and password copied');
+          setTimeout(draw, 200);
+        }catch(e){ const er = box.querySelector('#u-err'); er.textContent = S.explain(e); er.classList.remove('hidden'); }
+      };
+    };
+    draw();
+  });
+};
+
+boot();
+</script>
+</body>
+</html>

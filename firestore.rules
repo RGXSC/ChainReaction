@@ -1,0 +1,167 @@
+rules_version = '2';
+
+// =========================================================================
+// CHAIN REACTION — Firestore security rules
+// -------------------------------------------------------------------------
+// Who is who
+//   superadmin   an e-mail account with admins/{uid}.role == 'superadmin'.
+//                Sees and runs every match, names the admins.
+//   admin        an e-mail account with admins/{uid}.role == 'admin'. Sees
+//                and runs only the matches that list it in
+//                matches/{m}.facilitators.
+//   revoked      admins/{uid}.role == 'revoked': access removed by a superadmin.
+//   seat         an anonymous account that has proved a seat code and its
+//                password: matches/{m}/claims/{uid} exists, with the seat
+//                (LIMA-2 = chain LIMA, link 2). It reads the match, its own
+//                chain and the chain's orders, and the room's clock; it adds
+//                its own orders (never changes one), moves its own hand of
+//                the clock, writes its first name and its sign of life.
+//
+// The state of a chain is never stored: every page replays it from the
+// orders. A seat could read the other links' orders with the browser's
+// developer tools - acceptable for a training game.
+//
+// The very first superadmin is created from the admin page, once, by an
+// e-mail account: config/bootstrap can be written a single time, together
+// with that first admins/{uid} record. Do it right after publishing these
+// rules.
+// =========================================================================
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn()   { return request.auth != null; }
+    function byEmail()    { return signedIn() && request.auth.token.firebase.sign_in_provider == 'password'; }
+    function adminPath()  { return /databases/$(db)/documents/admins/$(request.auth.uid); }
+    function isAdmin()    {
+      return signedIn() && exists(adminPath())
+        && get(adminPath()).data.role in ['superadmin', 'admin'];
+    }
+    function isOwner()    { return isAdmin() && get(adminPath()).data.role == 'superadmin'; }
+    function matchPath(m) { return /databases/$(db)/documents/matches/$(m); }
+    function runsMatch(m) {
+      return isOwner() || (isAdmin() && request.auth.uid in get(matchPath(m)).data.facilitators);
+    }
+    function claimPath(m) { return /databases/$(db)/documents/matches/$(m)/claims/$(request.auth.uid); }
+    function hasClaim(m)  { return signedIn() && exists(claimPath(m)); }
+    function seatOf(m)    { return get(claimPath(m)).data.seat; }
+    function chainOf(m)   { return seatOf(m).split('-')[0]; }
+    function linkOf(m)    { return seatOf(m).split('-')[1]; }             // '1' (maker) .. '4' (store)
+    function inChain(m, c){ return hasClaim(m) && chainOf(m) == c; }
+    // a seat handed to the computer no longer orders, nor moves its hand
+    function seatIsBot(m) {
+      return get(/databases/$(db)/documents/matches/$(m)/chains/$(chainOf(m))).data.get('bots', {}).get(linkOf(m), false) == true;
+    }
+
+    // ---- one-time set-up of the first superadmin ----
+    match /config/bootstrap {
+      allow get: if true;
+      allow create: if byEmail()
+        && request.resource.data.owner == request.auth.uid
+        && getAfter(adminPath()).data.role == 'superadmin';
+      allow update, delete: if false;
+    }
+
+    // ---- admin and superadmin accounts ----
+    match /admins/{uid} {
+      allow read: if isAdmin();
+      allow create: if isOwner()
+        || (byEmail() && uid == request.auth.uid
+            && request.resource.data.role == 'superadmin'
+            && !exists(/databases/$(db)/documents/config/bootstrap)
+            && existsAfter(/databases/$(db)/documents/config/bootstrap));
+      allow update, delete: if isOwner() && uid != request.auth.uid;
+    }
+
+    // ---- seat code -> match lookup (the code alone opens nothing) ----
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if isAdmin() && (isOwner()
+        || request.auth.uid in getAfter(matchPath(request.resource.data.match)).data.facilitators);
+      allow update: if false;
+      allow delete: if isAdmin() && (resource == null || isOwner()
+        || request.auth.uid in get(matchPath(resource.data.match)).data.facilitators);
+    }
+
+    // ---- matches ----
+    match /matches/{m} {
+      allow get: if isOwner()
+        || (isAdmin() && request.auth.uid in resource.data.facilitators)
+        || hasClaim(m);
+      allow list: if isOwner() || (isAdmin() && request.auth.uid in resource.data.facilitators);
+      allow create: if isAdmin() && (isOwner() || request.auth.uid in request.resource.data.facilitators);
+      allow update, delete: if isOwner() || (isAdmin() && request.auth.uid in resource.data.facilitators);
+
+      // a chain: parameters, which seats the computer plays, the players'
+      // first names. Its seats read it; a seat writes only its own name.
+      match /chains/{c} {
+        allow read: if runsMatch(m) || inChain(m, c);
+        allow create, delete: if runsMatch(m);
+        allow update: if runsMatch(m)
+          || (inChain(m, c)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players'])
+              && request.resource.data.players.diff(resource.data.get('players', {})).affectedKeys().hasOnly([linkOf(m)])
+              && (request.resource.data.players[linkOf(m)] == null
+                  || (request.resource.data.players[linkOf(m)] is string
+                      && request.resource.data.players[linkOf(m)].size() <= 24)));
+      }
+
+      // the orders of a chain: { o1:{week:qty}, ... o4 } - the whole game.
+      // A seat adds weeks to its own map; a week once ordered never changes
+      // (the first screen to order a week wins).
+      match /orders/{c} {
+        allow read: if runsMatch(m) || inChain(m, c);
+        allow create, delete: if runsMatch(m);
+        allow update: if runsMatch(m)
+          || (inChain(m, c) && !seatIsBot(m)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['o' + linkOf(m)])
+              && request.resource.data['o' + linkOf(m)].diff(resource.data.get('o' + linkOf(m), {})).changedKeys().size() == 0
+              && request.resource.data['o' + linkOf(m)].diff(resource.data.get('o' + linkOf(m), {})).removedKeys().size() == 0
+              && request.resource.data['o' + linkOf(m)].size() <= 60);
+      }
+
+      // seat passwords: facilitators only
+      match /secrets/{s} {
+        allow read, write: if runsMatch(m);
+      }
+
+      // an anonymous login proving a seat code: the password must match.
+      // Removing a chain or changing a password deletes its claims, which
+      // signs its devices out.
+      match /claims/{uid} {
+        allow get: if runsMatch(m) || (signedIn() && request.auth.uid == uid);
+        allow list, delete: if runsMatch(m);
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['seat', 'pass', 'at'])
+          && request.resource.data.seat is string
+          && exists(/databases/$(db)/documents/matches/$(m)/secrets/$(request.resource.data.seat))
+          && get(/databases/$(db)/documents/matches/$(m)/secrets/$(request.resource.data.seat)).data.pass
+             == request.resource.data.pass;
+      }
+
+      // the clock of the room, one document: done.{seat} = the last week that
+      // seat has ordered (null: the computer plays it), wait.{chain} = whether
+      // the room waits for that chain. A seat moves only its own hand.
+      match /clock/{doc} {
+        allow read: if runsMatch(m) || hasClaim(m);
+        allow create, delete: if runsMatch(m);
+        allow update: if runsMatch(m)
+          || (hasClaim(m) && !seatIsBot(m)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])
+              && request.resource.data.done.diff(resource.data.get('done', {})).affectedKeys().hasOnly([seatOf(m)])
+              && request.resource.data.done[seatOf(m)] is int
+              && request.resource.data.done[seatOf(m)] >= 0
+              && request.resource.data.done[seatOf(m)] <= 60);
+      }
+
+      // each seat's last sign of life, for the facilitators' page
+      match /seen/{s} {
+        allow read: if runsMatch(m) || (hasClaim(m) && seatOf(m) == s);
+        allow delete: if runsMatch(m);
+        allow create, update: if runsMatch(m)
+          || (hasClaim(m) && seatOf(m) == s
+              && request.resource.data.keys().hasOnly(['lastSeen', 'week', 'name']));
+      }
+    }
+  }
+}

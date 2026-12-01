@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chain Reaction — debrief</title>
+<link rel="stylesheet" href="css/app.css">
+<style>
+  .wrap{ max-width:1320px; margin:0 auto; padding:18px; }
+  .tabs{ display:flex; gap:8px; flex-wrap:wrap; margin:0 0 16px; }
+  .tab{ flex:1 1 180px; display:flex; align-items:center; gap:10px; padding:9px 14px; border:2px solid var(--line-soft); border-radius:var(--radius);
+        background:var(--surface); color:var(--ink-soft); font-weight:700; font-size:15px; cursor:pointer; min-height:48px; }
+  .tab .num{ width:26px; height:26px; border-radius:50%; background:var(--line-soft); color:var(--ink-soft); display:grid; place-items:center; font-size:13px; flex:none; }
+  .tab.on{ border-color:var(--accent); color:var(--ink); background:var(--accent-soft); }
+  .tab.on .num{ background:var(--accent); color:#fff; }
+  .stage{ display:grid; grid-template-columns:minmax(0, 1fr) 330px; gap:18px; align-items:start; }
+  @media (max-width:1050px){ .stage{ grid-template-columns:minmax(0, 1fr); } }
+  .stage .card h2{ font-size:24px; }
+  .talk{ border-left:6px solid var(--gold); }
+  .talk h3{ font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--ink-soft); margin:0 0 8px; }
+  .talk ul{ margin:0; padding-left:18px; }
+  .talk li{ margin:0 0 10px; }
+  .big{ font-size:44px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.05; }
+  .tiles{ display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; margin:14px 0 0; }
+  .tile{ border:2px solid var(--line-soft); border-radius:var(--radius); padding:12px 14px; }
+  .tile .k{ font-size:11.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft); }
+  .tile .v{ font-size:26px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .tile.hl{ border-color:var(--accent); background:var(--accent-soft); }
+  .hide-reveal{ display:flex; align-items:center; justify-content:center; min-height:300px; border:2px dashed var(--line); border-radius:12px;
+                background:#fafbfc; flex-direction:column; gap:14px; text-align:center; padding:20px; }
+  .hide-reveal p{ font-size:20px; font-weight:700; margin:0; max-width:560px; }
+  .stack{ display:flex; flex-direction:column; gap:8px; margin-top:8px; }
+  .stack .r{ display:grid; grid-template-columns:150px minmax(0, 1fr) 100px; gap:10px; align-items:center; font-size:14.5px; }
+  .stack .r .n{ text-align:right; font-weight:800; font-variant-numeric:tabular-nums; }
+  .stack .r .bar{ display:flex; height:22px; border-radius:4px; overflow:hidden; gap:2px; background:transparent; }
+  .stack .r .bar i{ display:block; height:100%; }
+  .stack .r .bar i:first-child{ border-radius:4px 0 0 4px; }
+  .stack .r .bar i:last-child{ border-radius:0 4px 4px 0; }
+  .stack .r.ref .l{ color:var(--ink-soft); font-style:italic; }
+  .stack .r.sel .l{ font-weight:800; }
+  .why{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; margin-bottom:16px; }
+  @media (max-width:900px){ .why{ grid-template-columns:1fr; } }
+  .why .card{ margin:0; }
+  .why .ic{ width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent); margin-bottom:10px; }
+  .why h3{ font-size:18px; margin:0 0 6px; }
+  .why p{ margin:0; color:var(--ink-soft); font-size:15px; }
+  td.pos{ color:var(--good); font-weight:800; }
+  td.neg{ color:var(--bad); font-weight:800; }
+  .crchart-legend{ display:flex; flex-wrap:wrap; gap:6px 16px; font-size:13px; margin:0 0 8px; }
+  .crchart-legend span{ display:inline-flex; align-items:center; gap:6px; font-weight:600; }
+  .crchart-legend i{ display:inline-block; width:16px; height:4px; border-radius:2px; }
+  select.chainsel{ width:auto; min-width:220px; min-height:36px; padding:4px 10px; background:#1d242c; color:#fff; border-color:#3b444e; }
+</style>
+</head>
+<body>
+<header class="topnav"><div class="in">
+  <div class="brand">CHAIN REACTION<span>debrief</span></div>
+  <span id="mname" class="small" style="opacity:.8;"></span>
+  <div class="sp"></div>
+  <select id="chainsel" class="chainsel" aria-label="Chain"></select>
+  <button id="b-csv" type="button">Export CSV</button>
+</div></header>
+
+<main class="wrap">
+  <div id="msg" class="card hidden"></div>
+  <div id="main" class="hidden">
+    <div class="tabs" id="tabs">
+      <div class="tab" data-t="1"><span class="num">1</span>What the customers bought</div>
+      <div class="tab" data-t="2"><span class="num">2</span>What each link ordered</div>
+      <div class="tab" data-t="3"><span class="num">3</span>Stock and backlog</div>
+      <div class="tab" data-t="4"><span class="num">4</span>The bill</div>
+      <div class="tab" data-t="5"><span class="num">5</span>Why — and what changes it</div>
+    </div>
+    <div id="stage"></div>
+  </div>
+</main>
+
+<script type="module">
+import * as S from './js/store.js';
+import { P, weeksOf, esc, fmt } from './js/match.js';
+import { LINKS, normalize, simulate, stats, replay, money } from './js/engine.js';
+import { icon } from './js/icons.js';
+import { mountChart, LINK_COLORS, DEMAND_COLOR } from './js/chart.js';
+import { roomInfo } from './js/room.js';
+
+const $ = (id) => document.getElementById(id);
+const m = new URLSearchParams(location.search).get('m');
+let M = null, chains = [], orders = {};
+let tab = 1, sel = null, revealedDemand = false, charts = [];
+const SEEDS = ['a', 'b', 'c', 'd', 'e'];
+
+function msg(t){ $('msg').innerHTML = t; $('msg').classList.remove('hidden'); $('main').classList.add('hidden'); }
+async function boot(){
+  if(!m){ msg('No match chosen — open the debrief from the <a href="admin.html">facilitator page</a>.'); return; }
+  await S.ready({ persistence:'local' });
+  S.onAuth((u) => {
+    if(!u || u.anon){ msg('Sign in on the <a href="admin.html' + location.search + '">facilitator page</a> first, then reload.'); return; }
+    S.watchDoc(P.match(m), (d) => { if(!d){ msg('This match no longer exists.'); return; } M = d; draw(); }, (e) => msg(S.explain(e)));
+    S.watchCol(P.chains(m), (l) => { chains = l.sort((a, b) => (a.data.order || 0) - (b.data.order || 0)); draw(); });
+    S.watchCol(P.ordersAll(m), (l) => { orders = {}; l.forEach((x) => { orders[x.id] = x.data; }); draw(); });
+  });
+}
+const info = () => roomInfo(m, M, chains, orders);
+document.querySelectorAll('.tab').forEach((t) => t.onclick = () => { tab = Number(t.dataset.t); draw(); });
+$('chainsel').onchange = (e) => { sel = e.target.value; revealedDemand = false; draw(); };
+document.addEventListener('keydown', (e) => {
+  if(e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
+  if(e.key === 'ArrowRight' && tab < 5){ tab++; draw(); }
+  if(e.key === 'ArrowLeft' && tab > 1){ tab--; draw(); }
+});
+
+let lastKey = '';
+function draw(){
+  if(!M) return;
+  const I = info();
+  $('msg').classList.add('hidden'); $('main').classList.remove('hidden');
+  $('mname').textContent = M.name || '';
+  if(!I.length){ $('stage').innerHTML = '<div class="card">No chain in this match.</div>'; return; }
+  if(!sel || !I.find((x) => x.c.id === sel)) sel = I[0].c.id;
+  const opts = I.map((x) => '<option value="' + esc(x.c.id) + '"' + (x.c.id === sel ? ' selected' : '') + '>Chain ' + esc(x.c.data.name)
+    + ' — ' + esc(x.p.label) + '</option>').join('');
+  if($('chainsel').innerHTML !== opts) $('chainsel').innerHTML = opts;
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', Number(t.dataset.t) === tab));
+  const X = I.find((x) => x.c.id === sel);
+  const key = JSON.stringify([tab, sel, revealedDemand, I.map((x) => [x.c.id, x.closed, x.c.data.name])]);
+  if(key === lastKey) return;
+  lastKey = key;
+  charts.forEach((c) => c.destroy()); charts = [];
+  const W = weeksOf(M);
+  ({ 1:step1, 2:step2, 3:step3, 4:step4, 5:step5 })[tab](X, I, W);
+}
+const stage = (main, talk) => { $('stage').innerHTML = '<div class="stage"><div class="card">' + main + '</div><div class="card talk"><h3>To discuss</h3>' + talk + '</div></div>'; };
+const ordersSeries = (X) => {
+  const p = X.p;
+  const s = [{ name:p.customer + ' bought', label:p.customer, color:DEMAND_COLOR.light, values:X.sim.demand, dash:true, width:2.5 }];
+  for(let k = LINKS - 1; k >= 0; k--) s.push({ name:p.names[k], label:p.short[k], color:LINK_COLORS.light[k], values:X.sim.links[k].order });
+  return s;
+};
+
+/* 1. What the customers bought: kept hidden until the room has guessed */
+function step1(X, I, W){
+  const p = X.p, dem = X.sim.demand.slice(1, W + 1);
+  const lo = Math.min(...dem), hi = Math.max(...dem);
+  stage('<h2>What the ' + esc(p.customer.toLowerCase()) + ' bought</h2><p class="muted" style="margin-top:0;">Chain ' + esc(X.c.data.name) + ' · '
+    + esc(p.label) + ' · ' + W + ' weeks</p>'
+    + (revealedDemand ? '<div id="ch1"></div>' + (p.story ? '<p style="font-size:18px;margin:14px 0 0;"><b>At the counter:</b> ' + esc(p.story) + '</p>' : '')
+      : '<div class="hide-reveal"><p>Before we look: what do you think the ' + esc(p.customer.toLowerCase()) + ' bought, week after week?</p>'
+        + '<p class="muted" style="font-size:15px;font-weight:600;">Ask the makers and the warehouses first — only the shops saw it.</p>'
+        + '<button class="primary" type="button" id="b-rev">Show what they bought</button></div>'),
+    '<ul><li>Only the ' + esc(p.names[3]) + ' saw the customers. Everyone else saw <b>orders</b>, not demand.</li>'
+    + '<li>Demand moved between <b>' + lo + '</b> and <b>' + hi + '</b> ' + esc(p.unit) + ' a week.</li>'
+    + '<li>Ask: how did it feel upstream? Most makers describe a market gone wild.</li></ul>');
+  if(revealedDemand){
+    charts.push(mountChart($('ch1'), { theme:'light', weeks:W, upTo:W, height:380, series:[ordersSeries(X)[0]] }));
+  }else $('b-rev').onclick = () => { revealedDemand = true; draw(); };
+}
+/* 2. The wave */
+function step2(X, I, W){
+  const p = X.p, st = X.st;
+  const rows = [3, 2, 1, 0].map((k) => '<tr><td><b>' + esc(p.names[k]) + '</b>' + (X.bots[k] ? ' <span class="chip amber">computer</span>' : '') + '</td><td class="n">'
+    + fmt(st.links[k].maxOrder) + '</td><td class="n">' + (st.links[k].amplification == null ? '—' : '× ' + st.links[k].amplification.toFixed(1)) + '</td></tr>').join('');
+  stage('<h2>What each link ordered</h2><p class="muted" style="margin-top:0;">The dashed line is what the ' + esc(p.customer.toLowerCase())
+    + ' bought; every other line, what a link ordered from the one before it.</p><div id="ch2"></div>'
+    + '<table class="grid" style="margin-top:14px;max-width:560px;"><thead><tr><th>Link</th><th class="n">Biggest order</th>'
+    + '<th class="n" title="Spread of its orders divided by the spread of customer demand">Swing vs customers</th></tr></thead><tbody>'
+    + '<tr><td><i>' + esc(p.customer) + '</i></td><td class="n">' + fmt(st.demandMax) + '</td><td class="n">× 1.0</td></tr>' + rows + '</tbody></table>',
+    '<ul><li>The further from the customer, the bigger the swing: the <b>bullwhip effect</b>.</li>'
+    + '<li>Nobody was told to amplify. Each link reacted sensibly to what it saw: its own orders, its own stock.</li>'
+    + (st.links[0].amplification ? '<li>The ' + esc(p.names[0]) + '\'s orders swung <b>' + st.links[0].amplification.toFixed(1) + ' times</b> more than demand.</li>' : '')
+    + '<li>Look for the first big order of each line: who started the wave, and when?</li></ul>');
+  charts.push(mountChart($('ch2'), { theme:'light', weeks:W, upTo:X.closed, height:400, series:ordersSeries(X) }));
+}
+/* 3. Net stock: stock minus backlog */
+function step3(X, I, W){
+  const p = X.p, lost = p.lostSales;
+  const series = [];
+  for(let k = LINKS - 1; k >= 0; k--){
+    const v = [undefined];
+    for(let w = 1; w <= X.closed; w++) v.push(X.sim.links[k].stock[w] - X.sim.links[k].back[w]);
+    series.push({ name:p.names[k], label:p.short[k], color:LINK_COLORS.light[k], values:v });
+  }
+  const totLost = X.st.links[3].lost;
+  stage('<h2>Stock and backlog</h2><p class="muted" style="margin-top:0;">Above zero: ' + esc(p.unit) + ' in stock. Below zero: '
+    + esc(p.unit) + ' owed to the next link (backlog).</p><div id="ch3"></div>'
+    + '<div class="tiles">' + [0, 1, 2, 3].map((k) => '<div class="tile"><div class="k">' + esc(p.short[k]) + '</div><div class="v">'
+      + fmt(X.st.links[k].maxStock) + ' <span class="small muted">max stock</span></div><div class="small">'
+      + (k === 3 && lost ? fmt(X.st.links[3].lost) + ' sales lost' : fmt(X.st.links[k].maxBack) + ' max owed') + '</div></div>').join('') + '</div>',
+    '<ul><li>First the shortage: orders grow faster than the goods can follow.</li>'
+    + '<li>Then the flood: everything ordered in the panic arrives at once — long after the need has passed.</li>'
+    + (lost && totLost ? '<li>' + fmt(totLost) + ' sales lost at the ' + esc(p.names[3]) + ': those clients did not come back for them.</li>' : '')
+    + '<li>Shortage and excess, in the same chain, a few weeks apart.</li></ul>');
+  charts.push(mountChart($('ch3'), { theme:'light', weeks:W, upTo:X.closed, height:400, series, minY:null }));
+}
+/* 4. The bill: every chain, link by link, beside two references */
+function avgCost(p, W, kind, extra){
+  if(kind === 'calm') return stats(replay(p, W, 'calm', 'calm', extra)).total;
+  return SEEDS.reduce((s, sd) => s + stats(replay(p, W, sd, 'typical', extra)).total, 0) / SEEDS.length;
+}
+function step4(X, I, W){
+  const rows = I.map((x) => ({ x, total:x.st.total, links:x.st.links.map((l) => l.cost), label:'Chain ' + x.c.data.name, p:x.p }));
+  rows.sort((a, b) => a.total - b.total);
+  const p = X.p;
+  const calm = avgCost(p, X.closed || W, 'calm'), typ = avgCost(p, X.closed || W, 'typical');
+  const max = Math.max(1, ...rows.map((r) => r.total), calm, typ);
+  const bar = (r, cls) => '<div class="r ' + (cls || '') + '"><span class="l">' + esc(r.label) + '</span><span class="bar">'
+    + r.links.map((v, k) => '<i style="width:' + (v / max * 100) + '%;background:' + LINK_COLORS.light[k] + '" title="' + esc(r.p.names[k]) + ': '
+      + esc(money(v, r.p)) + '"></i>').join('') + '</span><span class="n">' + esc(money(r.total, r.p)) + '</span></div>';
+  const sameProduct = rows.every((r) => r.p.product === p.product);
+  stage('<h2>The bill</h2><p class="muted" style="margin-top:0;">Cost of stock and backlog over the weeks played, link by link.'
+    + (sameProduct ? '' : ' Chains with different products are not directly comparable.') + '</p>'
+    + '<div class="crchart-legend">' + [0, 1, 2, 3].map((k) => '<span><i style="background:' + LINK_COLORS.light[k] + '"></i>'
+      + ['Maker', 'Central', 'Regional', 'Store'][k] + '</span>').join('') + '</div>'
+    + '<div class="stack">' + rows.map((r) => bar(r, r.x.c.id === sel ? 'sel' : '')).join('')
+    + bar({ label:'Typical players', total:typ, links:splitRef(p, X.closed || W, 'typical'), p }, 'ref')
+    + bar({ label:'Calm players', total:calm, links:splitRef(p, X.closed || W, 'calm'), p }, 'ref') + '</div>'
+    + '<p class="small muted" style="margin:10px 0 0;"><i>Typical players</i>: four bots that order the way people usually do in this game (Sterman, 1989), '
+    + 'average of five runs. <i>Calm players</i>: the same rule of thumb, counting everything already on its way. Both on the parameters of chain '
+    + esc(X.c.data.name) + '.</p>',
+    '<ul><li>Which link paid the most? Usually the one furthest from the customer.</li>'
+    + '<li>Compare with the <b>calm</b> chain: same delays, same information, only one habit changed.</li>'
+    + '<li>The best chain is rarely the one with the cleverest link — it is the one where nobody panicked.</li></ul>');
+}
+function splitRef(p, W, kind){
+  if(kind === 'calm') return stats(replay(p, W, 'calm', 'calm')).links.map((l) => l.cost);
+  const acc = [0, 0, 0, 0];
+  SEEDS.forEach((sd) => stats(replay(p, W, sd, 'typical')).links.forEach((l, k) => { acc[k] += l.cost / SEEDS.length; }));
+  return acc;
+}
+/* 5. Why, and the levers - replayed by bots on this chain's parameters */
+function step5(X, I, W){
+  const p = X.p, n = X.closed || W;
+  const base = avgCost(p, n, 'typical');
+  const fast = normalize(Object.assign({}, p, { info:p.info.map((v, k) => k === 0 ? 0 : 1) }));
+  const short = normalize(Object.assign({}, p, { ship:p.ship.map((v) => Math.max(1, Math.round(v / 2))) }));
+  const all = normalize(Object.assign({}, fast, { ship:short.ship }));
+  const levers = [
+    ['Counting everything already on its way', avgCost(p, n, 'calm'), 'Same chain, same delays: each link subtracts what it has already ordered.'],
+    ['Sharing the shop\'s sales with every link', avgCost(p, n, 'typical', { shareDemand:true }), 'Each link plans on what the customers buy, not on the orders it receives.'],
+    ['Orders read the next week', avgCost(fast, n, 'typical'), 'Every order delay cut to one week (planning at the maker: none).'],
+    ['Production and transport twice as fast', avgCost(short, n, 'typical'), 'Every production and transport time halved.'],
+    ['All of it', avgCost(all, n, 'calm', { shareDemand:true }), 'Calm players, shared sales, short delays.']
+  ];
+  const pct = (v) => { const d = (v - base) / base * 100; return (d <= 0 ? '−' : '+') + Math.abs(Math.round(d)) + '%'; };
+  stage('<div class="why">'
+    + why('clock', 'Delays', 'An order takes ' + p.info[1] + '–' + Math.max(...p.info.slice(1)) + ' weeks to be read, goods ' + Math.min(...p.ship.slice(1)) + '–'
+      + Math.max(...p.ship) + ' weeks to arrive. What you do today shows up much later.')
+    + why('envelope', 'Hidden information', 'Each link saw orders, not demand. An order of 12 can mean "customers want more" or "my neighbour is scared".')
+    + why('truck', 'What is already on its way', 'Under pressure, people forget what they have already ordered — and order it again.')
+    + '</div><div class="card"><h2>What would change the bill?</h2><p class="muted" style="margin-top:0;">The same chain (' + esc(p.label) + ', '
+    + n + ' weeks) replayed by bots, changing one thing at a time. Reference: typical players, <b>' + esc(money(base, p)) + '</b>.</p>'
+    + '<table class="grid"><thead><tr><th>Lever</th><th class="n">Cost</th><th class="n">vs typical</th><th>What changes</th></tr></thead><tbody>'
+    + levers.map((l) => '<tr><td><b>' + esc(l[0]) + '</b></td><td class="n">' + esc(money(l[1], p)) + '</td><td class="n ' + (l[1] <= base ? 'pos' : 'neg') + '">'
+      + pct(l[1]) + '</td><td class="small muted">' + esc(l[2]) + '</td></tr>').join('')
+    + '<tr><td><b>Your chain ' + esc(X.c.data.name) + '</b></td><td class="n"><b>' + esc(money(X.st.total, p)) + '</b></td><td class="n">' + pct(X.st.total)
+    + '</td><td class="small muted">As played.</td></tr></tbody></table></div>', '<ul><li>Which lever is in <b>your</b> hands tomorrow morning — and which needs the whole chain?</li>'
+    + '<li>Sharing sales data costs little; counting the pipeline costs only discipline.</li>'
+    + '<li>Shorter lead times help, but behaviour alone often matters as much.</li></ul>');
+}
+const why = (ic, t, b) => '<div class="card"><div class="ic">' + icon(ic, 24) + '</div><h3>' + esc(t) + '</h3><p>' + esc(b) + '</p></div>';
+
+/* everything, week by week, for a spreadsheet */
+$('b-csv').onclick = () => {
+  if(!M) return;
+  const I = info(), lines = [['chain', 'product', 'link', 'week', 'demand', 'received', 'order_in', 'shipped', 'stock', 'backlog', 'lost', 'order', 'cost', 'computer'].join(';')];
+  I.forEach((x) => {
+    for(let k = 0; k < LINKS; k++){
+      const l = x.sim.links[k];
+      for(let w = 1; w <= Math.min(x.sim.known, Math.max(x.closed, 1)); w++){
+        lines.push([x.c.data.name, x.p.label, x.p.names[k], w, x.sim.demand[w], l.recv[w], l.inc[w], l.sent[w], l.stock[w], l.back[w], l.lost[w],
+          l.order[w] === undefined ? '' : l.order[w], String(Math.round(l.cost[w] * 100) / 100).replace('.', ','), x.bots[k] ? 'yes' : 'no']
+          .map((v) => /[;"]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(';'));
+      }
+    }
+  });
+  const blob = new Blob(['﻿' + lines.join('\n')], { type:'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'chain-reaction-' + (M.name || 'match').replace(/[^\w-]+/g, '_') + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+};
+boot();
+</script>
+</body>
+</html>

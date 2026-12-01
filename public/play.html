@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chain Reaction — play</title>
+<!--
+  ===========================================================================
+  CHAIN REACTION — the player's page
+  ---------------------------------------------------------------------------
+  One link of a four-link supply chain, played week by week. The page joins
+  a seat (code + password, or a link that carries both) or runs a practice
+  game against three bots (?solo). Everything the player sees is replayed
+  from the orders of the chain by js/engine.js; js/play.js runs the page.
+  ===========================================================================
+-->
+<style>
+  :root{
+    --bg:#eef1f4; --surface:#ffffff; --ink:#12161b; --ink-soft:#525c68;
+    --line:#c6ced7; --line-soft:#e2e7ec; --accent:#12557f; --accent-ink:#ffffff; --accent-soft:#e7f0f7;
+    --live:#0f6b45; --live-soft:#eefaf4; --warn:#8a3115; --warn-soft:#fbeeea; --gold:#d4a017;
+    --radius:10px;
+  }
+  *{ box-sizing:border-box; }
+  html{ -webkit-text-size-adjust:100%; }
+  body{ margin:0; background:var(--bg); color:var(--ink);
+        font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size:17px; line-height:1.4; }
+  h1,h2,h3{ margin:0; font-weight:800; letter-spacing:-0.015em; }
+  .hidden{ display:none !important; }
+  .muted{ color:var(--ink-soft); }
+  .small{ font-size:14.5px; }
+  .tnum{ font-variant-numeric:tabular-nums; }
+  .wrap{ max-width:1180px; margin:0 auto; padding:0 18px; }
+  .narrow{ max-width:620px; }
+
+  button{ font:inherit; font-weight:650; border:2px solid var(--line); background:var(--surface); color:var(--ink);
+          border-radius:var(--radius); padding:10px 16px; min-height:48px; cursor:pointer; }
+  button:hover:not(:disabled){ border-color:var(--accent); }
+  button:focus-visible, a:focus-visible{ outline:3px solid var(--accent); outline-offset:2px; }
+  button:disabled{ opacity:.4; cursor:not-allowed; }
+  .btn-primary{ background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  .btn-primary:hover:not(:disabled){ filter:brightness(1.15); }
+  .btn-go{ background:var(--live); color:#fff; border-color:var(--live); }
+  .btn-go:hover:not(:disabled){ filter:brightness(1.12); }
+  .btn-ghost{ min-height:38px; padding:6px 12px; font-size:14.5px; border-color:var(--line-soft); color:var(--ink-soft); background:transparent; }
+  .btn-xl{ font-size:21px; min-height:62px; padding:14px 26px; }
+  input[type=text], input[type=password], input[type=number]{
+    font:inherit; width:100%; padding:11px 14px; min-height:52px; border:2px solid var(--line); border-radius:var(--radius);
+    background:var(--surface); color:var(--ink); }
+  input:focus{ outline:3px solid var(--accent); outline-offset:1px; }
+  input[type=number]{ -moz-appearance:textfield; appearance:textfield; text-align:center; font-weight:800; font-variant-numeric:tabular-nums; }
+  input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
+  label{ display:block; font-weight:700; margin-bottom:6px; }
+  .field{ margin-bottom:16px; }
+  .card{ background:var(--surface); border:2px solid var(--line-soft); border-radius:var(--radius); padding:22px; margin-bottom:18px; }
+  .card h2{ font-size:24px; margin-bottom:8px; }
+  .banner{ border:2px solid #dcc389; background:#fdf7e8; color:#5a4413; border-radius:var(--radius); padding:10px 14px; margin:14px 0; font-size:15px; }
+  .err{ color:var(--warn); font-weight:700; margin:10px 0 0; }
+
+  /* ------------------------------------------------------------ the brand */
+  .brandline{ display:flex; align-items:baseline; gap:10px; margin:30px 0 4px; }
+  .brandline .b{ font-weight:900; letter-spacing:.32em; color:var(--accent); font-size:14px; }
+  .brandline .t{ font-size:14px; font-weight:600; color:var(--ink-soft); }
+  .lead{ font-size:28px; font-weight:800; letter-spacing:-.02em; margin:0 0 4px; }
+  .sublead{ color:var(--ink-soft); margin:0 0 20px; }
+
+  /* ------------------------------------------------------ the chain map */
+  .chainmap{ display:flex; align-items:stretch; gap:0; margin:4px 0 2px; }
+  .chainmap .node{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; gap:4px; padding:8px 4px;
+                   border-radius:10px; color:var(--ink-soft); font-size:13px; font-weight:700; text-align:center; position:relative; }
+  .chainmap .node .ic{ width:40px; height:40px; border-radius:50%; display:grid; place-items:center; background:#f2f4f7;
+                       border:2px solid var(--line-soft); color:var(--ink-soft); }
+  .chainmap .node.me{ color:var(--ink); }
+  .chainmap .node.me .ic{ background:var(--accent); border-color:var(--accent); color:#fff; }
+  .chainmap .node .tag{ font-size:10.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--accent); }
+  .chainmap .node .tag.bot{ color:#7a5a12; }
+  .chainmap .node.cust .ic{ background:transparent; border-style:dashed; }
+  .chainmap .arrow{ flex:0 0 22px; display:flex; align-items:flex-start; justify-content:center; padding-top:20px; color:var(--line); font-size:18px; }
+  .chainmap .nm{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+
+  /* ------------------------------------------------------------- briefing */
+  .rules{ display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:12px; margin:16px 0 20px; }
+  @media (max-width:1100px){ .rules{ grid-template-columns:repeat(3, minmax(0, 1fr)); } }
+  @media (max-width:640px){ .rules{ grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+  .rule{ background:var(--surface); border:2px solid var(--line-soft); border-radius:var(--radius); padding:14px 14px 16px; }
+  .rule .ic{ width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--accent-soft);
+             color:var(--accent); margin-bottom:10px; }
+  .rule.hot .ic{ background:var(--warn-soft); color:var(--warn); }
+  .rule h3{ font-size:17px; margin:0 0 4px; }
+  .rule p{ margin:0; font-size:14.5px; color:var(--ink-soft); font-variant-numeric:tabular-nums; }
+  .rule p b{ color:var(--ink); }
+
+  /* --------------------------------------------------------- game header */
+  header.topbar{ position:sticky; top:0; z-index:30; background:var(--surface); border-bottom:2px solid var(--line); }
+  .bar-inner{ display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:10px 18px; max-width:1360px; margin:0 auto; }
+  .weekbox{ display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:76px; padding:4px 12px;
+            border-radius:var(--radius); background:var(--live); color:#fff; line-height:1; }
+  .weekbox .k{ font-size:11px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; opacity:.85; margin-bottom:2px; }
+  .weekbox .n{ font-size:34px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .weekbox .of{ font-size:12px; opacity:.85; margin-top:2px; }
+  .bar-meta{ flex:1 1 220px; min-width:0; display:flex; gap:12px; align-items:center; }
+  .bar-meta .pic{ width:44px; height:44px; border-radius:12px; background:var(--accent-soft); color:var(--accent); display:grid; place-items:center; flex:none; }
+  .bar-meta .t{ font-size:20px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bar-meta .g{ font-size:14px; color:var(--ink-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .kpis{ display:flex; gap:22px; align-items:flex-end; }
+  .kpi{ text-align:right; }
+  .kpi .k{ font-size:11.5px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft); }
+  .kpi .v{ font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.15; }
+  .kpi .v.bad{ color:var(--warn); }
+  .kpi .v.zero{ color:var(--line); }
+  .iconbtn{ min-height:44px; min-width:44px; padding:6px 10px; font-size:16px; }
+  label.fast{ display:flex; align-items:center; gap:6px; margin:0; font-size:13.5px; font-weight:700; color:var(--ink-soft); cursor:pointer; }
+  label.fast input{ width:auto; min-height:0; }
+
+  .steps{ display:flex; gap:8px; padding:0 18px 10px; max-width:1360px; margin:0 auto; flex-wrap:wrap; }
+  .step{ flex:1 1 150px; display:flex; align-items:center; gap:10px; padding:7px 12px; border:2px solid var(--line-soft);
+         border-radius:var(--radius); background:var(--surface); color:var(--ink-soft); font-weight:700; font-size:14.5px; }
+  .step .num{ width:24px; height:24px; border-radius:50%; background:var(--line-soft); color:var(--ink-soft);
+              display:grid; place-items:center; font-size:13px; flex:none; }
+  .step.active{ border-color:var(--live); color:var(--ink); background:var(--live-soft); }
+  .step.active .num{ background:var(--live); color:#fff; }
+  .step.done .num{ background:var(--accent); color:#fff; }
+
+  /* --------------------------------------------------------------- layout */
+  .game{ display:grid; grid-template-columns:370px minmax(0, 1fr); gap:18px; padding:16px 18px 40px; max-width:1360px; margin:0 auto; align-items:start; }
+  @media (max-width:1050px){ .game{ grid-template-columns:minmax(0, 1fr); } }
+  .game .card{ margin-bottom:16px; }
+  .sect{ font-size:11.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-soft); margin:0 0 8px; }
+
+  /* the action panel: what happens now, and the one button */
+  #action{ border-color:var(--live); }
+  #action .pill{ display:inline-block; font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase;
+                 background:var(--live); color:#fff; border-radius:6px; padding:3px 8px; margin-bottom:10px; }
+  #action h2{ font-size:23px; margin-bottom:6px; }
+  #action p{ margin:0 0 12px; }
+  #action .big{ font-size:44px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1; }
+  #action .eq{ display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; font-size:16px; margin:4px 0 14px;
+               padding:12px 14px; border-radius:var(--radius); background:#f6f8fa; border:2px dashed var(--line); }
+  #action .eq b{ font-size:22px; font-variant-numeric:tabular-nums; }
+  #action .eq.cost{ display:block; }
+  #action .eq.cost .l1{ display:flex; justify-content:space-between; align-items:baseline; font-weight:700; }
+  #action .eq.cost .l2{ font-size:14px; color:var(--ink-soft); margin-top:4px; font-variant-numeric:tabular-nums; }
+  #action .eq .op{ color:var(--ink-soft); font-weight:700; }
+  #action .actions{ display:flex; gap:10px; }
+  #action .actions button{ flex:1; }
+  .orderrow{ display:grid; grid-template-columns:52px minmax(0, 1fr) 52px; gap:8px; margin:6px 0 12px; }
+  .orderrow input{ font-size:30px; min-height:62px; }
+  .orderrow button{ min-height:62px; font-size:24px; padding:0; }
+  .dots{ display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .dots span{ display:inline-flex; align-items:center; gap:6px; font-size:13.5px; font-weight:700; color:var(--ink-soft);
+              padding:3px 10px 3px 6px; border-radius:999px; background:#f2f4f7; }
+  .dots span i{ width:12px; height:12px; border-radius:50%; border:2px solid var(--line); }
+  .dots span.ok{ color:var(--ink); background:var(--live-soft); }
+  .dots span.ok i{ background:var(--live); border-color:var(--live); }
+  .warnbox{ border:2px solid #e1b9ab; background:var(--warn-soft); color:var(--warn); border-radius:var(--radius);
+            padding:10px 12px; font-size:15px; font-weight:600; margin:0 0 12px; }
+
+  /* the ledger: this week, line by line */
+  .ledger{ width:100%; border-collapse:collapse; font-size:15.5px; }
+  .ledger td{ padding:6px 0; border-bottom:1px solid var(--line-soft); }
+  .ledger td.n{ text-align:right; font-weight:800; font-variant-numeric:tabular-nums; }
+  .ledger tr.off td{ color:var(--line); }
+  .ledger tr.off td.n{ color:var(--line); }
+  .ledger tr.hl td{ background:var(--live-soft); }
+  .ledger tr.tot td{ border-bottom:none; font-weight:800; }
+
+  /* ----------------------------------------------------------------- board */
+  #board{ padding:18px 18px 20px; }
+  .lanes{ display:grid; grid-template-columns:118px minmax(0, 1fr) 190px minmax(0, 1fr) 118px;
+          grid-template-rows:auto auto; gap:14px 12px; margin-top:16px; align-items:stretch; }
+  @media (max-width:1250px){ .lanes{ grid-template-columns:96px minmax(0, 1fr) 170px minmax(0, 1fr) 96px; } }
+  .end{ grid-row:1 / span 2; border:2px dashed var(--line); border-radius:12px; display:flex; flex-direction:column;
+        align-items:center; justify-content:center; gap:6px; text-align:center; padding:10px 6px; color:var(--ink-soft);
+        font-weight:700; font-size:13.5px; background:#fafbfc; }
+  .end .ic{ color:var(--ink-soft); }
+  .end small{ font-weight:600; font-size:12px; }
+  .mecard{ grid-row:1 / span 2; border:2px solid var(--ink); border-left-width:8px; border-radius:12px; padding:12px 14px;
+       display:flex; flex-direction:column; gap:8px; background:var(--surface); }
+  .mecard .who{ display:flex; align-items:center; gap:8px; font-weight:800; font-size:16px; line-height:1.15; }
+  .mecard .who small{ display:block; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); }
+  .mecard .stock{ display:flex; align-items:baseline; justify-content:space-between; }
+  .mecard .stock .k{ font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft); }
+  .mecard .stock .v{ font-size:40px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1; transition:color .3s; }
+  .mecard .stock .v.bad{ color:var(--warn); }
+  .mecard .stock .v.zero{ color:var(--line); }
+  .mecard .barwrap{ height:10px; border-radius:5px; background:var(--line-soft); overflow:hidden; }
+  .mecard .barwrap i{ display:block; height:100%; background:var(--accent); border-radius:5px; transition:width .45s ease; }
+  .mecard .row{ display:flex; justify-content:space-between; font-size:14px; color:var(--ink-soft); font-weight:600; }
+  .mecard .row b{ color:var(--ink); font-variant-numeric:tabular-nums; }
+  .mecard .row b.bad{ color:var(--warn); }
+  .lane{ display:flex; flex-direction:column; gap:6px; min-width:0; }
+  .lane .cap{ font-size:11.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft);
+              display:flex; justify-content:space-between; align-items:flex-end; gap:6px; min-height:28px; }
+  .lane .cap .dir{ color:#9aa7b3; letter-spacing:0; font-size:15px; white-space:nowrap; flex:none; }
+  .lane .track{ position:relative; display:flex; flex-wrap:wrap; gap:6px; align-items:stretch; align-content:center; padding:8px 8px; border-radius:10px;
+                background:#f4f6f8; min-height:84px; }
+  .lane .track:before{ content:''; position:absolute; left:10px; right:10px; top:50%; border-top:2px dashed #d5dbe2; z-index:0; }
+  .lane .track .none{ position:relative; z-index:1; margin:auto; font-size:13px; color:var(--ink-soft); background:#f4f6f8; padding:0 6px; }
+  .slot{ position:relative; z-index:1; flex:1 1 44px; min-width:44px; max-width:76px; border:2px solid var(--line-soft); border-radius:9px;
+         background:var(--surface); text-align:center; padding:5px 2px 4px; display:flex; flex-direction:column; align-items:center;
+         justify-content:center; gap:1px; transition:transform .3s, border-color .3s, background .3s; }
+  .slot svg{ color:var(--accent); }
+  .slot .q{ font-weight:800; font-size:18px; font-variant-numeric:tabular-nums; line-height:1.1; }
+  .slot .t{ font-size:11px; color:var(--ink-soft); font-weight:600; white-space:nowrap; }
+  .slot.hidden-q .q{ color:var(--line); }
+  .slot.env svg{ color:var(--ink-soft); }
+  .slot.now{ border-color:var(--live); background:var(--live-soft); }
+  .slot.now .t{ color:var(--live); font-weight:800; }
+  .slot.pulse{ animation:pulse 1.1s ease-in-out infinite; }
+  @keyframes pulse{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.07); } }
+  .slot.fresh{ border-color:var(--accent); background:var(--accent-soft); }
+  .slot.mine svg{ color:var(--gold); }
+  .slot.zero .q{ color:var(--line); }
+  @media (prefers-reduced-motion:reduce){ .slot.pulse{ animation:none; } .mecard .barwrap i{ transition:none; } }
+
+  /* ------------------------------------------------------------- history */
+  details.hist > summary{ cursor:pointer; font-weight:800; font-size:16px; list-style:none; display:flex; justify-content:space-between; align-items:center; }
+  details.hist > summary::-webkit-details-marker{ display:none; }
+  details.hist > summary:after{ content:'▾'; color:var(--ink-soft); }
+  details.hist[open] > summary:after{ content:'▴'; }
+  table.hist{ width:100%; border-collapse:collapse; font-size:14px; margin-top:12px; }
+  table.hist th{ text-align:right; font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft);
+                 padding:5px 6px; border-bottom:2px solid var(--line-soft); white-space:nowrap; }
+  table.hist th:first-child, table.hist td:first-child{ text-align:left; }
+  table.hist td{ text-align:right; padding:5px 6px; border-bottom:1px solid var(--line-soft); font-variant-numeric:tabular-nums; }
+  table.hist td.bad{ color:var(--warn); font-weight:700; }
+  table.hist td.mine{ font-weight:800; color:var(--accent); }
+  .histscroll{ max-height:340px; overflow:auto; }
+
+  /* ----------------------------------------------------------------- end */
+  .endhero{ text-align:center; padding:28px 20px; }
+  .endhero .k{ font-weight:900; letter-spacing:.3em; font-size:13px; color:var(--accent); }
+  .endhero h1{ font-size:40px; margin:8px 0 6px; }
+  .tiles{ display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin:16px 0; }
+  .tile{ border:2px solid var(--line-soft); border-radius:var(--radius); padding:12px 14px; background:var(--surface); }
+  .tile .k{ font-size:11.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft); }
+  .tile .v{ font-size:28px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .tile.me{ border-color:var(--accent); background:var(--accent-soft); }
+  .costbars{ display:flex; flex-direction:column; gap:8px; margin:10px 0 4px; }
+  .costbars .r{ display:grid; grid-template-columns:150px minmax(0, 1fr) 90px; gap:10px; align-items:center; font-size:15px; }
+  .costbars .r .n{ text-align:right; font-weight:800; font-variant-numeric:tabular-nums; }
+  .costbars .r .bar{ height:16px; border-radius:4px; background:var(--line-soft); position:relative; overflow:hidden; }
+  .costbars .r .bar i{ position:absolute; left:0; top:0; bottom:0; border-radius:4px; }
+  .costbars .r.me .l{ font-weight:800; }
+
+  /* ---------------------------------------------------------------- misc */
+  .modal-back{ position:fixed; inset:0; background:rgba(12,16,22,.55); z-index:60; display:flex; align-items:center; justify-content:center; padding:18px; }
+  .modal{ background:var(--surface); border-radius:14px; padding:24px; width:min(980px, 100%); max-height:92vh; overflow:auto;
+          box-shadow:0 20px 60px rgba(0,0,0,.35); }
+  .modal.sm{ width:min(520px, 100%); }
+  .toast{ position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 18px;
+          border-radius:10px; z-index:80; font-weight:600; box-shadow:0 8px 24px rgba(0,0,0,.3); max-width:90vw; }
+  #net-banner{ position:fixed; left:16px; bottom:16px; z-index:90; max-width:440px; padding:10px 14px; border-radius:10px;
+               background:var(--warn); color:#fff; font:600 15px system-ui, sans-serif; box-shadow:0 6px 20px rgba(0,0,0,.3); }
+  .choice{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
+  .choice button{ display:flex; flex-direction:column; align-items:center; gap:6px; min-height:110px; text-align:center; font-size:15px; }
+  .choice button .ic{ color:var(--accent); }
+  .choice button small{ font-weight:600; color:var(--ink-soft); font-size:12.5px; }
+  .choice button[aria-pressed="true"]{ border-color:var(--accent); background:var(--accent-soft); }
+  .signout{ background:none; border:none; color:var(--ink-soft); text-decoration:underline; min-height:0; padding:0; font-size:14px; font-weight:600; }
+  .crchart-legend{ display:flex; flex-wrap:wrap; gap:6px 16px; font-size:13px; margin:0 0 8px; }
+  .crchart-legend span{ display:inline-flex; align-items:center; gap:6px; font-weight:600; }
+  .crchart-legend i{ display:inline-block; width:16px; height:4px; border-radius:2px; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ sign in -->
+<section id="screen-login" class="wrap narrow hidden">
+  <div class="brandline"><span class="b">CHAIN REACTION</span><span class="t">— a supply chain experience</span></div>
+  <p class="lead">One link of the chain is yours.</p>
+  <p class="sublead">Four links, from the maker to the shop. You see only yours.</p>
+  <div id="mode-banner" class="banner hidden"></div>
+  <div class="card" id="login-card">
+    <h2>Join your game</h2>
+    <p class="muted small" style="margin-top:0;">Type the code and the password printed on your card.</p>
+    <div class="field"><label for="in-code">Your code</label>
+      <input id="in-code" type="text" placeholder="e.g. lima2" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+    <div class="field"><label for="in-pass">Password</label>
+      <input id="in-pass" type="text" placeholder="e.g. cedar38" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+    <button id="btn-login" class="btn-primary btn-xl" type="button" style="width:100%;">Join</button>
+    <p id="login-error" class="err hidden"></p>
+  </div>
+  <div class="card hidden" id="loading-card"><h2>Joining…</h2><p class="muted" style="margin:0;">Connecting to your chain.</p></div>
+  <p class="small muted">No card? <a href="play.html?solo">Practice alone</a> — you play one link, the computer plays the other three.</p>
+</section>
+
+<!-- ======================================================= practice setup -->
+<section id="screen-solo" class="wrap hidden" style="max-width:980px;">
+  <div class="brandline"><span class="b">CHAIN REACTION</span><span class="t">— practice</span></div>
+  <p class="lead">Practice alone</p>
+  <p class="sublead">You play one link; the computer plays the other three, the way people usually do.</p>
+  <div class="card">
+    <h2 style="font-size:19px;">1. The product</h2>
+    <div class="choice" id="solo-products"></div>
+  </div>
+  <div class="card">
+    <h2 style="font-size:19px;">2. Your link</h2>
+    <div class="choice" id="solo-links"></div>
+  </div>
+  <button id="btn-solo-go" class="btn-primary btn-xl" type="button" style="width:100%;">Start</button>
+  <p class="small muted" style="margin-top:14px;"><a href="play.html">I have a code</a> · <a href="index.html">Home</a></p>
+</section>
+
+<!-- ============================================================ briefing -->
+<section id="screen-brief" class="wrap hidden" style="max-width:1180px;">
+  <div class="brandline"><span class="b">CHAIN REACTION</span><span class="t" id="brief-where"></span></div>
+  <p class="lead" id="brief-title"></p>
+  <p class="sublead" id="brief-sub"></p>
+  <div class="card" style="padding:16px 18px;"><div class="chainmap" id="brief-map"></div></div>
+  <div class="rules" id="brief-rules"></div>
+  <div class="card" id="brief-name-card">
+    <div class="field" style="margin-bottom:6px;max-width:420px;"><label for="in-name">Your first name <span class="muted small">(optional — only your facilitator sees it)</span></label>
+      <input id="in-name" type="text" maxlength="24" autocomplete="given-name"></div>
+  </div>
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:40px;">
+    <button id="btn-board" class="btn-primary btn-xl" type="button">Go to the board</button>
+    <span id="brief-who" class="small muted"></span>
+  </div>
+</section>
+
+<!-- =============================================================== game -->
+<section id="screen-game" class="hidden">
+  <header class="topbar">
+    <div class="bar-inner">
+      <div class="weekbox"><span class="k">Week</span><span class="n" id="g-week">1</span><span class="of" id="g-of"></span></div>
+      <div class="bar-meta"><div class="pic" id="g-pic"></div>
+        <div style="min-width:0;"><div class="t" id="g-title"></div><div class="g" id="g-sub"></div></div></div>
+      <div class="kpis">
+        <div class="kpi"><div class="k">In stock</div><div class="v" id="k-stock">0</div></div>
+        <div class="kpi"><div class="k" id="k-back-k">Backlog</div><div class="v" id="k-back">0</div></div>
+        <div class="kpi"><div class="k">Cost this week</div><div class="v" id="k-cost">—</div></div>
+        <div class="kpi"><div class="k">Your total</div><div class="v" id="k-total">0</div></div>
+      </div>
+      <label class="fast" title="Steps 1 to 3 play by themselves; you only place the order"><input type="checkbox" id="g-fast"> Fast</label>
+      <button class="iconbtn" id="g-help" type="button" title="The rules" aria-label="The rules">?</button>
+    </div>
+    <div class="steps" id="g-steps">
+      <div class="step" data-s="1"><span class="num">1</span><span>Goods in</span></div>
+      <div class="step" data-s="2"><span class="num">2</span><span>Order in</span></div>
+      <div class="step" data-s="3"><span class="num">3</span><span>Ship</span></div>
+      <div class="step" data-s="4"><span class="num">4</span><span>Your order</span></div>
+    </div>
+  </header>
+  <div class="game">
+    <div>
+      <div class="card" id="action"></div>
+      <div class="card" id="ledger-card"><div class="sect" id="ledger-title">This week</div><table class="ledger" id="ledger"></table></div>
+    </div>
+    <div>
+      <div class="card" id="board">
+        <div class="chainmap" id="g-map"></div>
+        <div class="lanes" id="lanes"></div>
+      </div>
+      <div class="card"><details class="hist" id="hist"><summary>Your weeks so far</summary><div id="hist-body"></div></details></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ end -->
+<section id="screen-end" class="wrap hidden" style="max-width:1100px;">
+  <div class="card endhero">
+    <div class="k">CHAIN REACTION</div>
+    <h1 id="end-title">Game over</h1>
+    <p class="muted" id="end-sub" style="margin:0;"></p>
+  </div>
+  <div id="end-body"></div>
+</section>
+
+<div id="modal-root"></div>
+<script type="module" src="js/play.js"></script>
+</body>
+</html>
