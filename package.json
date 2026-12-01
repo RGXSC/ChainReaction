@@ -5,7 +5,8 @@
   "description": "Chain Reaction - a supply chain experience. Multiplayer beer game (bullwhip effect) for luxury supply chains, on Firebase.",
   "scripts": {
     "build:vendor": "node tools/build-vendor.mjs",
-    "test": "node tests/engine.test.mjs && python3 tests/e2e.py"
+    "test": "node tests/engine.test.mjs && python3 tests/e2e.py",
+    "build:practice": "node tools/make-practice.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

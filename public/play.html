@@ -213,6 +213,18 @@
   .slot.zero .q{ color:var(--line); }
   @media (prefers-reduced-motion:reduce){ .slot.pulse{ animation:none; } .mecard .barwrap i{ transition:none; } }
 
+  /* a phone: the board in one column, from the supplier down to the customer */
+  @media (max-width:760px){
+    .lanes{ grid-template-columns:minmax(0, 1fr); grid-template-rows:none; gap:10px; }
+    .lanes > *{ grid-column:1 !important; grid-row:auto !important; }
+    .end{ flex-direction:row; justify-content:flex-start; padding:8px 12px; }
+    .kpis{ gap:14px; flex-wrap:wrap; }
+    .kpi .v{ font-size:20px; }
+    .chainmap .node{ font-size:11px; }
+    .chainmap .arrow{ flex-basis:10px; font-size:13px; }
+    .bar-meta{ flex-basis:100%; order:3; }
+  }
+
   /* ------------------------------------------------------------- history */
   details.hist > summary{ cursor:pointer; font-weight:800; font-size:16px; list-style:none; display:flex; justify-content:space-between; align-items:center; }
   details.hist > summary::-webkit-details-marker{ display:none; }
@@ -299,7 +311,7 @@
     <div class="choice" id="solo-links"></div>
   </div>
   <button id="btn-solo-go" class="btn-primary btn-xl" type="button" style="width:100%;">Start</button>
-  <p class="small muted" style="margin-top:14px;"><a href="play.html">I have a code</a> · <a href="index.html">Home</a></p>
+  <p class="small muted solo-foot" style="margin-top:14px;"><a href="play.html">I have a code</a> · <a href="index.html">Home</a></p>
 </section>
 
 <!-- ============================================================ briefing -->

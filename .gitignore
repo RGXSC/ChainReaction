@@ -4,3 +4,4 @@ tools/.tmp
 tests/out
 *.log
 .DS_Store
+dist

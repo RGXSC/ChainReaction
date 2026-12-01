@@ -169,7 +169,7 @@ function renderBrief(){
     ? 'Not your seat? <button class="signout" id="btn-signout" type="button">Sign out</button>'
     : '<a href="#" id="btn-newsolo">Choose another product or link</a>';
   const so = $('btn-signout'); if(so) so.onclick = signOut;
-  const ns = $('btn-newsolo'); if(ns) ns.onclick = (e) => { e.preventDefault(); localStorage.removeItem(SOLO); location.href = 'play.html?solo'; };
+  const ns = $('btn-newsolo'); if(ns) ns.onclick = (e) => { e.preventDefault(); newPractice(); };
 }
 $('btn-board').onclick = async () => {
   G.briefed = true;
@@ -600,7 +600,7 @@ function renderEnd(){
     endChart = mountChart($('end-chart'), { theme:'light', weeks:G.weeks, upTo:G.weeks, height:320, series, weekWord:'Week' });
   }
   const a = $('b-again'); if(a) a.onclick = () => { G.solo.orders = {}; G.solo.seed = 'solo' + Date.now().toString(36); G.seed = G.solo.seed; saveSolo(); recompute(); };
-  const o = $('b-other'); if(o) o.onclick = () => { localStorage.removeItem(SOLO); location.href = 'play.html?solo'; };
+  const o = $('b-other'); if(o) o.onclick = newPractice;
   const so = $('btn-signout2'); if(so) so.onclick = signOut;
 }
 const tile = (k, v, me) => '<div class="tile' + (me ? ' me' : '') + '"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div></div>';
@@ -624,11 +624,17 @@ function saveStep(){
 }
 
 /* ================================================================= solo */
+function newPractice(){
+  try{ localStorage.removeItem(SOLO); }catch(e){}
+  location.href = location.pathname + (window.CR_SOLO_ONLY ? '' : '?solo');
+}
 function saveSolo(){
   if(!G.solo) return;
   G.solo.briefed = G.briefed;
   try{ localStorage.setItem(SOLO, JSON.stringify(G.solo)); }catch(e){}
 }
+/* the practice page alone (a preview): no links to the other pages */
+if(window.CR_SOLO_ONLY) document.querySelectorAll('.solo-foot').forEach((x) => x.classList.add('hidden'));
 function startSolo(){
   let saved = null;
   try{ saved = JSON.parse(localStorage.getItem(SOLO)); }catch(e){ saved = null; }
@@ -655,7 +661,7 @@ function enterSolo(s){
   G.bots = [0, 1, 2, 3].map((k) => k !== s.link);
   G.seed = s.seed; G.briefed = !!s.briefed;
   G.match = { name:'Practice', started:true, weeks:G.weeks };
-  history.replaceState(null, '', location.pathname + '?solo');
+  try{ if(!window.CR_SOLO_ONLY) history.replaceState(null, '', location.pathname + '?solo'); }catch(e){}
   saveSolo();
   recompute();
 }
@@ -886,7 +892,7 @@ $('btn-login').addEventListener('click', login);
 async function start(){
   try{ G.fast = localStorage.getItem('cr.fast') === '1'; }catch(e){}
   const url = new URLSearchParams(location.search);
-  if(url.has('solo')){ startSolo(); return; }
+  if(url.has('solo') || window.CR_SOLO_ONLY){ startSolo(); return; }
   show('login');
   if(S.BACKEND === 'local'){
     const b = $('mode-banner');

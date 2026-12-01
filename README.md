@@ -20,7 +20,7 @@ Le beer game (l'effet « coup de fouet », *bullwhip effect*) pour les supply ch
 - **Résultats côté admin.** Les joueurs voient leur maillon et leur coût. Le reste de la chaîne leur est montré quand l'admin clique *Show the players the whole chain* : sur leur écran de fin, ce que les clients ont vraiment acheté, ce que chaque maillon a commandé, le coût de chaque maillon.
 - **Écran live.** À projeter : le coût de chaque chaîne, semaine après semaine (aux semaines closes par toutes les chaînes pour le classement). *Show the waves* : une courbe par chaîne, demande des clients et commandes des quatre maillons — la vague. Il bascule seul quand l'admin révèle la chaîne aux joueurs.
 - **Débrief en 5 étapes**, chaîne par chaîne : 1. ce que les clients ont acheté (caché jusqu'à ce que la salle ait deviné), 2. ce que chaque maillon a commandé, avec l'amplification, 3. stock et retards, 4. la facture, maillon par maillon, à côté de deux références (joueurs typiques, joueurs calmes), 5. pourquoi, et les leviers rejoués par les robots (compter ce qui est en route, partager les ventes de la boutique, délais de commande courts, production et transport plus rapides). Export CSV de toutes les semaines.
-- **Entraînement seul** : `play.html?solo`, un maillon pour soi, l'ordinateur joue les trois autres, sans compte ni réseau.
+- **Entraînement seul** : `play.html?solo`, un maillon pour soi, l'ordinateur joue les trois autres, sans compte ni réseau. `npm run build:practice` en fait un fichier unique, `dist/chain-reaction-practice.html`, qui s'ouvre d'un double-clic, hors ligne : à envoyer aux participants avant une session.
 
 ## Les pages
 
