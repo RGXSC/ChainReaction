@@ -2,7 +2,7 @@
    Also prints, for every product, how a chain of typical-player bots and a
    chain of calm bots fare: a quick look at whether the presets play well. */
 import { presetParams, normalize, simulate, stats, replay, view, seatWeek, demandSeries,
-         PRODUCT_KEYS, PRODUCTS, money } from '../public/js/engine.js';
+         PRODUCT_KEYS, PRODUCTS, money, niceCost, costsFrom } from '../public/js/engine.js';
 
 let fails = 0;
 const check = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if(!cond) fails++; };
@@ -48,9 +48,9 @@ const orders = (fn, W) => [0, 1, 2, 3].map((k) => { const o = {}; for(let w = 1;
   check(ok, 'the brewery gets what it ordered info[0] + ship[0] weeks before');
 }
 
-/* 3. lost sales at the store */
+/* 3. lost sales at the store (an option; the presets carry a backlog) */
 {
-  const p = presetParams('perfume');
+  const p = normalize(Object.assign(presetParams('perfume'), { lostSales:true }));
   const s = simulate(p, orders(() => 0, 12), { weeks:12 });
   const st = s.links[3];
   check(st.back.every((v) => v === 0), 'lost sales: the store never carries a backlog');
@@ -88,25 +88,36 @@ const orders = (fn, W) => [0, 1, 2, 3].map((k) => { const o = {}; for(let w = 1;
 
 /* 6. what a link sees */
 {
-  const p = presetParams('bag');                    /* info [1,1,1,1], ship [6,1,2,1] */
+  const p = presetParams('bag');                    /* info [2,2,2,2], ship [2,2,2,2] */
   const s = simulate(p, orders(() => 4, 9), { weeks:20 });
   const v0 = view(s, 0, 5), v2 = view(s, 2, 5), v3 = view(s, 3, 5);
-  check(v0.goodsIn.length === 6 && v0.planned.length === 0, 'atelier: 6 weeks of production under way');
-  check(v2.goodsIn.length === 2 && v2.ordersOut.length === 0 && v2.ordersIn === 0 && v2.goodsOut.length === 1,
-    'regional hub: 2 trucks coming, its own truck to the boutique on its way');
+  check(v0.goodsIn.length === 2 && v0.planned.length === 1, 'atelier: 1 order planned, 2 weeks of production under way');
+  check(v2.goodsIn.length === 2 && v2.ordersOut.length === 1 && v2.ordersIn === 1 && v2.goodsOut.length === 2,
+    'regional hub: 2 trucks coming, 1 order on its way up, 1 envelope coming down, its trucks to the boutique');
   check(v3.goodsOut.length === 0 && v3.ordersIn === 0, 'boutique: customers buy at the counter');
-  const w = presetParams('watches');                /* info [2,...]: the manufacture plans a week ahead */
-  const sw = simulate(w, orders(() => 4, 9), { weeks:20 });
-  check(view(sw, 0, 5).planned.length === 1 && view(sw, 0, 5).goodsIn.length === 8, 'manufacture: 1 order planned, 8 weeks in production');
-  const c = presetParams('classic');
-  const sc = simulate(c, orders(() => 4, 9), { weeks:20 });
-  check(view(sc, 1, 5).ordersIn === 1 && view(sc, 1, 5).ordersOut.length === 1, 'classic: one envelope each way in transit');
+  const long = normalize(Object.assign(presetParams('watches'), { info:[2, 1, 1, 1], ship:[8, 1, 2, 1] }));
+  const sw = simulate(long, orders(() => 4, 9), { weeks:20 });
+  check(view(sw, 0, 5).planned.length === 1 && view(sw, 0, 5).goodsIn.length === 8, 'a long pipe: 1 order planned, 8 weeks in production');
+}
+
+/* 6b. the presets: the original lead times, realistic rounded costs, shortage = 2 x stock */
+{
+  const ok = PRODUCT_KEYS.every((k) => {
+    const p = presetParams(k);
+    return p.info.join() === '2,2,2,2' && p.ship.join() === '2,2,2,2' && !p.lostSales && p.stock0.join() === '12,12,12,12'
+      && p.flow0 === 4 && p.demand.kind === 'step' && p.demand.to === 8 && p.back.every((b, j) => b === 2 * p.hold[j]);
+  });
+  check(ok, 'every product: orders 2 weeks, goods 2 weeks, 12 in stock, 4 a week then 8, backlog, shortage = 2 x stock');
+  check(niceCost(0.43) === 0.5 && niceCost(2.4) === 2 && niceCost(12) === 10 && niceCost(19.2) === 20 && niceCost(144) === 140,
+    'costs are rounded the way people quote them');
+  const b = costsFrom(500, 25, 2);
+  check(b.hold === 2 && b.back === 4, 'a 500 € bag: 2 € a week in stock, 4 € a week owed');
 }
 
 /* 7. normalize keeps bad input in range */
 {
   const q = normalize({ product:'bag', info:[-3, 0, 'x', 99], ship:[0, 1, 2, 3], hold:'a', demand:{ kind:'custom', values:'4, 5,x;6' } });
-  check(q.info[0] === 0 && q.info[1] === 1 && q.info[2] === 1 && q.info[3] === 12, 'delays clamped (maker may plan at 0, links at least 1)');
+  check(q.info[0] === 0 && q.info[1] === 1 && q.info[2] === 2 && q.info[3] === 12, 'delays clamped (maker may plan at 0, links at least 1, nonsense = the preset)');
   check(q.ship[0] === 1, 'production takes at least a week');
   check(JSON.stringify(q.demand.values) === '[4,5,6]', 'custom demand parsed from text');
   check(demandSeries(q.demand, 5).slice(1).join(',') === '4,5,6,6,6', 'custom demand holds its last value');

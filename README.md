@@ -13,7 +13,7 @@ Le beer game (l'effet « coup de fouet », *bullwhip effect*) pour les supply ch
 ## Ce que fait la version en ligne
 
 - **Matchs, chaînes, sièges.** L'admin crée un match : nombre de chaînes, produit, durée. Chaque chaîne prend une ville, chaque siège un numéro de maillon : `LIMA-1` (le fabricant) à `LIMA-4` (la boutique), tapé `lima4`. Chaque siège reçoit un **lien** qui le connecte directement, et un mot de passe (une couleur ou une matière + deux chiffres, ex. `cedar38`). *Seat cards* imprime une carte par siège (8 par A4).
-- **Produits et paramètres.** Six préréglages : maroquinerie, champagne, parfum, horlogerie, joaillerie, et le beer game classique. Pour chaque chaîne, tout se règle : noms des maillons, unité, devise, délais de commande, temps de production et de transport, coût du stock et du retard par maillon, stock de départ, flux de départ, ventes perdues ou clients qui attendent en boutique, demande des clients (palier, saison, lancement, ou semaine par semaine), et l'histoire racontée au débrief. Les paramètres sont **verrouillés dès que la chaîne a commencé** (toutes les pages rejouent les mêmes semaines) : *Restart* pour les changer.
+- **Produits et paramètres.** Six préréglages : maroquinerie, champagne, parfum, horlogerie, joaillerie, et le beer game classique — tous avec les délais du beer game développé avec CentraleSupélec et des coûts proches de la réalité (voir plus bas). Pour chaque partie, et si besoin chaîne par chaîne, tout se règle : noms des maillons, unité, devise, délais de commande, temps de production et de transport, coût du stock et du retard par maillon, stock de départ, flux de départ, ventes perdues ou clients qui attendent en boutique, demande des clients (palier, saison, lancement, ou semaine par semaine), et l'histoire racontée au débrief. Les paramètres d'une chaîne sont **verrouillés dès qu'elle a commencé** (toutes les pages rejouent les mêmes semaines) : *Restart* pour les changer.
 - **L'ordinateur.** La case *Computer* d'un siège le confie à un robot qui commande comme un joueur typique (le modèle de J. Sterman, 1989 : il lisse la demande, corrige son stock et ne compte qu'une partie de ce qui est déjà en route). Chaque robot a son tempérament. Pour un siège vide, ou un joueur qui doit partir ; décocher rend le siège à son joueur, l'historique est conservé. Une chaîne **entièrement jouée par l'ordinateur** avance au rythme de la chaîne la plus avancée : une chaîne de démonstration.
 - **Rythme.** Dans une chaîne, les quatre maillons s'attendent toujours : une semaine s'ouvre quand les quatre ont commandé la précédente. Entre les chaînes, comme dans Sold Out : *Others wait* décoché (par défaut), chaque chaîne va à son rythme ; coché sur une chaîne, toute la salle l'attend. *Pause at the end of week N*, *Resume*, *Open week N+1 anyway*.
 - **Reconnexion et réseau.** Un joueur qui recharge la page, change d'ordinateur ou perd le wifi reprend où il en était. Une commande passée sans réseau reste sur l'ordinateur et part dès que le réseau revient (bandeau rouge en attendant). Deux écrans sur le même siège : la première commande de la semaine l'emporte.
@@ -55,20 +55,22 @@ Les règles Firestore ne sont pas publiées par l'action GitHub : après une mod
 5. **Écran live.** *Live screen* dans un nouvel onglet, en plein écran (⛶) : les coûts des chaînes. Garder *Show the waves* pour la fin.
 6. **Fin.** Après la dernière semaine, chaque joueur voit son coût, sans savoir ce qui s'est passé ailleurs. Demander à la salle ce que les clients ont acheté, selon elle. Puis *Show the players the whole chain* (l'écran live passe aux vagues) et *Debrief* pour les 5 étapes.
 
-## Les préréglages (à valider)
+## Les préréglages
 
-Coûts par unité et par semaine ; avec ventes perdues, le coût de rupture de la boutique est par vente perdue. Délais en semaines, du fabricant à la boutique.
+**Les mêmes délais et la même mécanique que le beer game développé avec CentraleSupélec**, pour tous les produits : une commande met 2 semaines à atteindre le fournisseur, la marchandise 2 semaines à arriver ; le fabricant reçoit sa production 4 semaines après l'avoir lancée (2 semaines avant le début de la production, 2 semaines de production). 12 unités en stock au départ, un flux de 4 par semaine, des clients qui achètent 4 par semaine puis 8 à partir de la semaine 5, et des retards (pas de vente perdue) à tous les maillons.
 
-| Produit | Maillons | Délais de commande | Production / transport | Stock | Retard | Boutique | Demande |
-|---|---|---|---|---|---|---|---|
-| Maroquinerie | Atelier, Entrepôt central, Hub régional, Boutique | 1, 1, 1, 1 | 6, 1, 2, 1 | 3 € (4 € en boutique) | 8 € (15 €) | les clients attendent | palier 4 → 8 en semaine 5 |
-| Champagne | Caves, Entrepôt de la Maison, Importateur, Caviste | 1, 1, 2, 1 | 3, 1, 4, 1 | 1 € (1,5 €) | 3 € (12 € par vente perdue) | ventes perdues | fêtes : 4 → 10 → 4, semaines 9 à 18 |
-| Parfum | Usine, Centre de distribution, Distributeur, Parfumerie | 1, 1, 1, 1 | 2, 1, 2, 1 | 1 € | 2 € (10 € par vente perdue) | ventes perdues | lancement : 12 pendant 4 semaines, puis 8 |
-| Horlogerie | Manufacture, Entrepôt central, Hub régional, Boutique | 2, 1, 1, 1 | 8, 1, 2, 1 | 8 € (10 €) | 12 € (20 €) | les clients attendent | palier 4 → 6 en semaine 5 |
-| Joaillerie | Atelier, Entrepôt central, Hub régional, Boutique | 1, 1, 1, 1 | 5, 1, 2, 1 | 10 € (12 €) | 12 € (25 €) | les clients attendent | Saint-Valentin, fête des mères, fêtes de fin d'année |
-| Beer game classique | Brasserie, Distributeur, Grossiste, Détaillant | 1, 2, 2, 2 | 2, 2, 2, 2 | 0,5 pt | 1 pt | les clients attendent | palier 4 → 8 en semaine 5 |
+**Des coûts proches de la réalité, arrondis.** Le coût du stock vient de la valeur d'une unité au prix de revient : valeur × 25 % par an (capital, stockage, assurance, obsolescence) ÷ 52, arrondi. **Une unité en retard coûte le double** d'une unité en stock.
 
-Partout : 12 unités en stock au départ, un flux de 4 par semaine. Les valeurs sont dans `PRODUCTS`, en tête de `public/js/engine.js`.
+| Produit | Maillons | Unité | Valeur (prix de revient) | Prix de vente | Stock / semaine | Retard / semaine |
+|---|---|---|---|---|---|---|
+| Maroquinerie | Atelier, Entrepôt central, Hub régional, Boutique | un sac | 500 € | 2 500 € | 2 € | 4 € |
+| Champagne | Caves, Entrepôt de la Maison, Importateur, Caviste | une caisse de 6 bouteilles | 120 € | 300 € | 0,5 € | 1 € |
+| Parfum | Usine, Centre de distribution, Distributeur, Parfumerie | un carton de 6 flacons | 90 € | 900 € | 0,5 € | 1 € |
+| Horlogerie | Manufacture, Entrepôt central, Hub régional, Boutique | une montre | 2 500 € | 8 000 € | 10 € | 20 € |
+| Joaillerie | Atelier, Entrepôt central, Hub régional, Boutique | un bijou | 4 000 € | 12 000 € | 20 € | 40 € |
+| Beer game classique | Brasserie, Distributeur, Grossiste, Détaillant | une caisse | — | — | 0,5 pt | 1 pt |
+
+**Tout se change, partie par partie.** Dans la console : *New match* → *Change the parameters…* avant de créer ; *Parameters of the game…* pour toutes les chaînes d'une partie (et celles ajoutées ensuite) ; *Parameters…* sur une chaîne pour la mettre à part. Dans l'éditeur : la valeur, le prix de vente, le taux de possession annuel et le multiplicateur de la rupture recalculent les coûts des quatre maillons ; *Set for the four links* règle les délais d'un coup ; le tableau maillon par maillon permet toute exception (délais, coûts, stock de départ, noms) ; viennent ensuite les ventes perdues en boutique, l'unité, la devise, le flux de départ, la demande (palier, saison, lancement, semaine par semaine) et l'histoire du débrief. Les valeurs de départ sont dans `PRODUCTS`, en tête de `public/js/engine.js`.
 
 ## Limites du plan gratuit (Spark)
 
@@ -98,4 +100,4 @@ Tant que `public/js/config.js` contient `PASTE-…`, toutes les pages tournent e
 
 ## Origine
 
-Les règles sont celles du beer game classique (MIT, années 1960 ; J. Sterman, *Modeling managerial behavior*, 1989). Le code est entièrement nouveau, construit sur la base de Sold Out.
+Les règles sont celles du beer game classique (MIT, années 1960 ; J. Sterman, *Modeling managerial behavior*, 1989), avec les délais et la mécanique du beer game développé avec CentraleSupélec (chaire Supply Chain). Le code est construit sur la base de Sold Out.

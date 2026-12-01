@@ -40,94 +40,86 @@
 export const LINKS = 4;
 
 /* ---------------------------------------------------------------------------
-   Products. Each preset is a starting point the facilitator can change
-   chain by chain (names, delays, costs, demand). Costs are per unit and per
-   week; with lostSales, the store's shortage cost is per sale lost.
-   info[k]: weeks for link k's order to reach its supplier (link 1: weeks
-            before production starts).
-   ship[k]: weeks for goods to reach link k from its supplier (link 1:
-            production time).
+   Products. Each preset is a starting point the facilitator can change game
+   by game and chain by chain (names, delays, costs, demand).
+
+   Delays - the same for every product, those of the beer game developed
+   with CentraleSupélec: an order takes 2 weeks to reach the supplier, goods
+   2 weeks to arrive; the maker gets its production 4 weeks after ordering
+   it (2 weeks before production starts, 2 weeks of production).
+     info[k]: weeks for link k's order to reach its supplier (link 1: weeks
+              before production starts).
+     ship[k]: weeks for goods to reach link k from its supplier (link 1:
+              production time).
+   Costs - per unit and per week, from the product's value at cost price:
+     stock     value x carrying rate (25 % a year) / 52, rounded (niceCost)
+     shortage  twice the stock cost (a unit owed, per week)
+   As in the classic game, every link carries a backlog (no lost sale) and
+   the customers buy 4 a week, then 8 from week 5.
    --------------------------------------------------------------------------- */
+export const CARRY_RATE = 25;           /* % a year of the unit's value: capital, storage, insurance, obsolescence */
+export const SHORT_RATIO = 2;           /* a unit short costs twice a unit in stock */
+/* a cost that reads well: steps of 0.5 under 1, whole units under 10,
+   steps of 5 under 100, of 10 above */
+export function niceCost(x){
+  if(!(x > 0)) return 0;
+  if(x < 1) return Math.max(0.5, Math.round(x * 2) / 2);
+  if(x < 10) return Math.round(x);
+  if(x < 100) return Math.round(x / 5) * 5;
+  return Math.round(x / 10) * 10;
+}
+/* the weekly stock and shortage costs of a unit worth `value` */
+export function costsFrom(value, rate, ratio){
+  const hold = niceCost(value * rate / 100 / 52);
+  return { hold, back:Math.round(hold * ratio * 100) / 100 };
+}
+const BASE = {
+  info: [2, 2, 2, 2], ship: [2, 2, 2, 2], lostSales: false,
+  stock0: [12, 12, 12, 12], flow0: 4, demand: { kind: 'step', base: 4, to: 8, at: 5 },
+  currency: '€', rate: CARRY_RATE, ratio: SHORT_RATIO
+};
+function preset(label, tagline, p){
+  const c = p.value ? costsFrom(p.value, CARRY_RATE, SHORT_RATIO) : { hold:p.hold, back:p.back };
+  const params = Object.assign(JSON.parse(JSON.stringify(BASE)), p, { hold:[c.hold, c.hold, c.hold, c.hold], back:[c.back, c.back, c.back, c.back] });
+  return { label, tagline, params };
+}
 export const PRODUCTS = {
-  bag: {
-    label: 'Leather goods', tagline: 'A handbag, from the atelier to the boutique',
-    params: {
-      names: ['Atelier', 'Central warehouse', 'Regional hub', 'Boutique'],
-      short: ['Atelier', 'Central', 'Hub', 'Boutique'],
-      customer: 'Clients', unit: 'bags', unit1: 'bag', currency: '€',
-      info: [1, 1, 1, 1], ship: [6, 1, 2, 1],
-      hold: [3, 3, 3, 4], back: [8, 8, 8, 15], lostSales: false,
-      stock0: [12, 12, 12, 12], flow0: 4,
-      demand: { kind: 'step', base: 4, to: 8, at: 5 },
-      story: 'A celebrity is seen with the bag: the boutique sells more of it from one week to the next.'
-    }
-  },
-  champagne: {
-    label: 'Champagne', tagline: 'A cuvée, from the cellars to the wine shop abroad',
-    params: {
-      names: ['Cellars', 'Maison warehouse', 'Importer', 'Wine shop'],
-      short: ['Cellars', 'Maison', 'Importer', 'Shop'],
-      customer: 'Consumers', unit: 'cases', unit1: 'case', currency: '€',
-      info: [1, 1, 2, 1], ship: [3, 1, 4, 1],
-      hold: [1, 1, 1, 1.5], back: [3, 3, 3, 12], lostSales: true,
-      stock0: [12, 12, 12, 12], flow0: 4,
-      demand: { kind: 'season', base: 4, peak: 10, start: 9, rise: 3, len: 4, fall: 2 },
-      story: 'The holiday season: the shop sells more and more cases, then back to normal in January.'
-    }
-  },
-  perfume: {
-    label: 'Perfume', tagline: 'A fragrance, from the plant to the beauty store',
-    params: {
-      names: ['Plant', 'Central DC', 'Distributor', 'Beauty store'],
-      short: ['Plant', 'Central', 'Distributor', 'Store'],
-      customer: 'Shoppers', unit: 'cartons', unit1: 'carton', currency: '€',
-      info: [1, 1, 1, 1], ship: [2, 1, 2, 1],
-      hold: [1, 1, 1, 1], back: [2, 2, 2, 10], lostSales: true,
-      stock0: [12, 12, 12, 12], flow0: 4,
-      demand: { kind: 'launch', base: 4, peak: 12, at: 5, len: 4, to: 8 },
-      story: 'A new campaign on air: a rush of shoppers, then sales settle at a higher level.'
-    }
-  },
-  watches: {
-    label: 'Watches', tagline: 'A watch, from the manufacture to the boutique',
-    params: {
-      names: ['Manufacture', 'Central warehouse', 'Regional hub', 'Boutique'],
-      short: ['Manufacture', 'Central', 'Hub', 'Boutique'],
-      customer: 'Clients', unit: 'watches', unit1: 'watch', currency: '€',
-      info: [2, 1, 1, 1], ship: [8, 1, 2, 1],
-      hold: [8, 8, 8, 10], back: [12, 12, 12, 20], lostSales: false,
-      stock0: [12, 12, 12, 12], flow0: 4,
-      demand: { kind: 'step', base: 4, to: 6, at: 5 },
-      story: 'A new ambassador: the boutique sells half as many watches again, for good.'
-    }
-  },
-  jewelry: {
-    label: 'Jewelry', tagline: 'A jewel, from the atelier to the boutique',
-    params: {
-      names: ['Atelier', 'Central warehouse', 'Regional hub', 'Boutique'],
-      short: ['Atelier', 'Central', 'Hub', 'Boutique'],
-      customer: 'Clients', unit: 'pieces', unit1: 'piece', currency: '€',
-      info: [1, 1, 1, 1], ship: [5, 1, 2, 1],
-      hold: [10, 10, 10, 12], back: [12, 12, 12, 25], lostSales: false,
-      stock0: [12, 12, 12, 12], flow0: 4,
-      demand: { kind: 'custom', values: [4, 4, 4, 4, 4, 7, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 6, 4, 4, 4, 4, 4, 4,
-                                         4, 4, 4, 4, 4, 8, 10, 10, 8, 4, 4, 4] },
-      story: 'Valentine\'s Day, Mother\'s Day, then the holidays: three peaks in the year.'
-    }
-  },
-  classic: {
-    label: 'Classic beer game', tagline: 'The original: beer, from the brewery to the retailer',
-    params: {
-      names: ['Brewery', 'Distributor', 'Wholesaler', 'Retailer'],
-      short: ['Brewery', 'Distributor', 'Wholesaler', 'Retailer'],
-      customer: 'Consumers', unit: 'cases', unit1: 'case', currency: 'pts',
-      info: [1, 2, 2, 2], ship: [2, 2, 2, 2],
-      hold: [0.5, 0.5, 0.5, 0.5], back: [1, 1, 1, 1], lostSales: false,
-      stock0: [12, 12, 12, 12], flow0: 4,
-      demand: { kind: 'step', base: 4, to: 8, at: 5 },
-      story: 'Customers buy 4 cases a week, then 8.'
-    }
-  }
+  bag: preset('Leather goods', 'A handbag, from the atelier to the boutique', {
+    names: ['Atelier', 'Central warehouse', 'Regional hub', 'Boutique'], short: ['Atelier', 'Central', 'Hub', 'Boutique'],
+    customer: 'Clients', unit: 'bags', unit1: 'bag', unitNote: 'a handbag',
+    value: 500, price: 2500,
+    story: 'A celebrity is seen with the bag: from one week to the next, the boutique sells twice as many.'
+  }),
+  champagne: preset('Champagne', 'A cuvée, from the cellars to the wine shop', {
+    names: ['Cellars', 'Maison warehouse', 'Importer', 'Wine shop'], short: ['Cellars', 'Maison', 'Importer', 'Shop'],
+    customer: 'Consumers', unit: 'cases', unit1: 'case', unitNote: 'a case of 6 bottles',
+    value: 120, price: 300,
+    story: 'A famous critic praises the cuvée: from one week to the next, the shop sells twice as many cases.'
+  }),
+  perfume: preset('Perfume', 'A fragrance, from the plant to the beauty store', {
+    names: ['Plant', 'Central DC', 'Distributor', 'Beauty store'], short: ['Plant', 'Central', 'Distributor', 'Store'],
+    customer: 'Shoppers', unit: 'cartons', unit1: 'carton', unitNote: 'a carton of 6 bottles',
+    value: 90, price: 900,
+    story: 'A new face in the campaign: from one week to the next, the store sells twice as many.'
+  }),
+  watches: preset('Watches', 'A watch, from the manufacture to the boutique', {
+    names: ['Manufacture', 'Central warehouse', 'Regional hub', 'Boutique'], short: ['Manufacture', 'Central', 'Hub', 'Boutique'],
+    customer: 'Clients', unit: 'watches', unit1: 'watch', unitNote: 'a watch',
+    value: 2500, price: 8000,
+    story: 'A new ambassador wears it: from one week to the next, the boutique sells twice as many.'
+  }),
+  jewelry: preset('Jewelry', 'A jewel, from the atelier to the boutique', {
+    names: ['Atelier', 'Central warehouse', 'Regional hub', 'Boutique'], short: ['Atelier', 'Central', 'Hub', 'Boutique'],
+    customer: 'Clients', unit: 'pieces', unit1: 'piece', unitNote: 'a jewel',
+    value: 4000, price: 12000,
+    story: 'An actress wears it on the red carpet: from one week to the next, the boutique sells twice as many.'
+  }),
+  classic: preset('Classic beer game', 'The original: beer, from the brewery to the retailer', {
+    names: ['Brewery', 'Distributor', 'Wholesaler', 'Retailer'], short: ['Brewery', 'Distributor', 'Wholesaler', 'Retailer'],
+    customer: 'Consumers', unit: 'cases', unit1: 'case', unitNote: '', currency: 'pts',
+    value: 0, price: 0, hold: 0.5, back: 1,
+    story: 'Customers buy 4 cases a week, then 8.'
+  })
 };
 export const PRODUCT_KEYS = ['bag', 'champagne', 'perfume', 'watches', 'jewelry', 'classic'];
 
@@ -165,12 +157,20 @@ export function normalize(p){
   const base = presetParams.inner(p.product);
   const q = {};
   q.product = PRODUCTS[p.product] ? p.product : 'custom';
+  q.changed = !!p.changed;                 /* a preset the facilitator has changed (its icon stays) */
   q.label = String(p.label || (PRODUCTS[p.product] || {}).label || 'Custom').slice(0, 40);
   q.names = arr4(p.names, (v, k) => String(v || base.names[k]).slice(0, 28));
   q.short = arr4(p.short, (v, k) => String(v || q.names[k]).slice(0, 14));
   q.customer = String(p.customer || base.customer).slice(0, 28);
   q.unit = String(p.unit || base.unit).slice(0, 16);
   q.unit1 = String(p.unit1 || base.unit1).slice(0, 16);
+  q.unitNote = String(p.unitNote == null ? (base.unitNote || '') : p.unitNote).slice(0, 40);
+  /* the economics behind the costs (shown, and used by the editor to work
+     the costs out); the simulation itself uses hold and back */
+  q.value = num(p.value, 0, 1e7, base.value || 0);
+  q.price = num(p.price, 0, 1e7, base.price || 0);
+  q.rate = num(p.rate, 0, 100, base.rate == null ? CARRY_RATE : base.rate);
+  q.ratio = num(p.ratio, 0, 100, base.ratio == null ? SHORT_RATIO : base.ratio);
   q.currency = String(p.currency == null ? base.currency : p.currency).slice(0, 6);
   /* the maker may plan the same week (0); between links an order takes at
      least a week, and goods too */

@@ -99,7 +99,17 @@ async def main():
         await ad.click('#btn-new'); await ad.wait_for_timeout(200)
         await ad.fill('#nm-name', 'Test seminar'); await ad.fill('#nm-n', '3'); await ad.fill('#nm-weeks', '12')
         await ad.select_option('#nm-prod', 'bag')
-        await ad.click('.modal [data-ok]'); await ad.wait_for_timeout(1800)
+        summary = await ad.inner_text('#nm-psum')
+        check('orders 2 wk · goods 2 wk' in summary and '4 weeks after' in summary and '2 €' in summary and '4 €' in summary,
+              'new match: the original lead times and a 500 € bag (2 € in stock, 4 € owed a week)')
+        await ad.click('#nm-pedit'); await ad.wait_for_timeout(300)
+        await ad.fill('#pp-value', '1000'); await ad.press('#pp-value', 'Tab'); await ad.wait_for_timeout(250)
+        h = await ad.input_value('[data-arr="hold"][data-i="0"]'); b = await ad.input_value('[data-arr="back"][data-i="3"]')
+        check(h == '5' and b == '10', 'the editor works the costs out: a 1 000 € bag, 5 € a week in stock, 10 € owed')
+        await ad.screenshot(path=str(OUT / '0-params-editor.png'))
+        await ad.click('#modal-root > .modal-back:last-child [data-ok]'); await ad.wait_for_timeout(300)
+        check('5 €' in await ad.inner_text('#nm-psum'), 'the new match takes the edited parameters')
+        await ad.click('#modal-root > .modal-back:last-child [data-ok]'); await ad.wait_for_timeout(1800)
         d = await db(ad)
         codes = sorted(k.split('/')[1] for k in d if k.startswith('codes/'))
         secrets = {k.split('/')[-1]: v['pass'] for k, v in d.items() if '/secrets/' in k}
@@ -110,6 +120,16 @@ async def main():
         clock = d[f'matches/{mid}/clock/now']
         check(all(v is False for v in clock['wait'].values()), 'Others wait unticked on every chain')
         check(await ad.is_checked('#c-codes'), 'codes and passwords shown before the start')
+        cp = d[f'matches/{mid}/chains/{A}']['params']
+        check(cp['hold'] == [5, 5, 5, 5] and cp['back'] == [10, 10, 10, 10] and cp['info'] == [2, 2, 2, 2] and cp['ship'] == [2, 2, 2, 2],
+              'every chain starts with the parameters of the game')
+        await ad.click('#b-params'); await ad.wait_for_timeout(300)
+        await ad.fill('#pp-ratio', '3'); await ad.press('#pp-ratio', 'Tab'); await ad.wait_for_timeout(250)
+        await ad.click('#pp-alllead'); await ad.wait_for_timeout(150)
+        await ad.click('#modal-root > .modal-back:last-child [data-ok]'); await ad.wait_for_timeout(900)
+        d = await db(ad)
+        check(all(d[f'matches/{mid}/chains/{c}']['params']['back'] == [15, 15, 15, 15] for c in chains)
+              and d[f'matches/{mid}']['params']['ratio'] == 3, 'Parameters of the game: every chain follows (shortage 3 x stock)')
         # chain B: the computer plays three seats; chain C: all four (a demo chain)
         for k in range(3):
             await ad.click(f'tr[data-s="{B}-{k+1}"] [data-a="bot"]'); await ad.wait_for_timeout(150)

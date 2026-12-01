@@ -130,10 +130,12 @@ function rulesHTML(){
     + '</div><h3>' + title + '</h3><p>' + body + '</p></div>';
   const sup = k === 0 ? null : linkName(k - 1), cus = customerName(k);
   const out = [];
+  const of = /\bof (.+)$/.exec(p.unitNote || '');          /* "a case of 6 bottles" -> "(6 bottles each)" */
+  const what = of ? ' (' + esc(of[1]) + ' each)' : '';
   out.push(card(LINK_ICONS_NAME[k], 'Your link',
-    k === 0 ? 'You make the <b>' + esc(u) + '</b> and send them to the <b>' + esc(cus) + '</b>.'
-    : k === LINKS - 1 ? 'You sell the <b>' + esc(u) + '</b> to your <b>' + esc(p.customer.toLowerCase()) + '</b>. The <b>' + esc(sup) + '</b> supplies you.'
-    : 'You hold the <b>' + esc(u) + '</b> between the <b>' + esc(sup) + '</b> and the <b>' + esc(cus) + '</b>.'));
+    k === 0 ? 'You make the <b>' + esc(u) + '</b>' + what + ' and send them to the <b>' + esc(cus) + '</b>.'
+    : k === LINKS - 1 ? 'You sell the <b>' + esc(u) + '</b>' + what + ' to your <b>' + esc(p.customer.toLowerCase()) + '</b>. The <b>' + esc(sup) + '</b> supplies you.'
+    : 'You hold the <b>' + esc(u) + '</b>' + what + ' between the <b>' + esc(sup) + '</b> and the <b>' + esc(cus) + '</b>.'));
   out.push(card('calendar', 'Each week', 'Goods arrive, an order arrives, you ship what you can, then you <b>order</b>.'));
   if(k === 0){
     out.push(card('slip', 'Production orders', 'What you order starts production <b>' + (p.info[0] ? wk(p.info[0]) + ' later' : 'the same week') + '</b>.'));
@@ -142,11 +144,15 @@ function rulesHTML(){
     out.push(card('slip', 'Orders travel', 'Your order reaches the ' + esc(sup) + ' <b>' + wk(p.info[k]) + '</b> later.'));
     out.push(card('truck', 'Goods travel', 'Goods take <b>' + wk(p.ship[k]) + '</b> from the ' + esc(sup) + ' to you.'));
   }
-  out.push(card('coin', 'Stock costs', '<b>' + esc(cur(p.hold[k])) + '</b> per ' + esc(u1) + ' in stock, per week.'));
+  const worth = p.value ? ' ' + cap(p.unitNote || ('a ' + u1)) + ' is worth <b>' + esc(cur(p.value)) + '</b> at cost'
+    + (p.price ? ', <b>' + esc(cur(p.price)) + '</b> in the shop' : '') + '.' : '';
+  out.push(card('coin', 'Stock costs', '<b>' + esc(cur(p.hold[k])) + '</b> per ' + esc(u1) + ' in stock, per week.' + worth));
+  const twice = p.hold[k] > 0 && Math.abs(p.back[k] - 2 * p.hold[k]) < 1e-9 ? ' — twice the stock cost' : '';
   if(k === LINKS - 1 && p.lostSales){
     out.push(card('alert', 'A missed sale', 'A client who finds nothing leaves: <b>' + esc(cur(p.back[k])) + '</b> per sale lost.', true));
   }else{
-    out.push(card('alert', 'Backlog costs', 'What you cannot ship is <b>owed</b>, and shipped later: <b>' + esc(cur(p.back[k])) + '</b> per ' + esc(u1) + ' owed, per week.', true));
+    out.push(card('alert', 'Shortage costs', 'What you cannot ship is <b>owed</b>, and shipped later: <b>' + esc(cur(p.back[k])) + '</b> per ' + esc(u1)
+      + ' owed, per week' + twice + '.', true));
   }
   out.push(card('box', 'At the start', '<b>' + p.stock0[k] + '</b> ' + esc(u) + ' in stock; <b>' + p.flow0 + '</b> a week ordered, arriving and sold.'));
   out.push(card('mute', 'No talking', 'The only message you send is your order. Keep your numbers to yourself.'));
@@ -156,6 +162,7 @@ function rulesHTML(){
   return out.join('');
 }
 const LINK_ICONS_NAME = ['factory', 'warehouse', 'hub', 'store'];
+const cap = (t) => esc(String(t).charAt(0).toUpperCase() + String(t).slice(1));
 function renderBrief(){
   const p = P_();
   $('brief-where').textContent = G.mode === 'solo' ? '— practice' : '— ' + (G.match && G.match.name || '');

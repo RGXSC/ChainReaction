@@ -66,6 +66,13 @@
   .pcols{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
   @media (max-width:760px){ .pcols{ grid-template-columns:1fr; } }
   .modal.wide{ width:min(980px, 100%); }
+  .pcols4{ display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; }
+  @media (max-width:760px){ .pcols4{ grid-template-columns:1fr 1fr; } }
+  h3.psec{ font-size:16px; margin:14px 0 6px; padding-top:10px; border-top:2px solid var(--line-soft); }
+  .psum{ display:flex; gap:12px; align-items:center; margin-top:8px; padding:10px 12px; border-radius:var(--radius);
+         background:#f6f8fa; border:2px solid var(--line-soft); }
+  .psum p{ flex:1; }
+  .psum button{ flex:none; }
   .dem-fields{ display:flex; gap:10px; flex-wrap:wrap; }
   .dem-fields .field{ margin-bottom:8px; }
   .dem-fields input{ width:90px; }
@@ -180,6 +187,7 @@
             <a id="b-debrief" class="btn" target="_blank">Debrief ↗</a>
             <button id="b-links" type="button">Copy all seat links</button>
             <button id="b-cards" class="ghost" type="button">Seat cards</button>
+            <button id="b-params" type="button">Parameters of the game…</button>
             <button id="b-settings" class="ghost" type="button">Length…</button>
             <button id="b-facs" class="ghost" type="button">Who runs this match…</button>
             <span style="flex:1"></span>
@@ -227,7 +235,7 @@ import * as S from './js/store.js';
 import { P, SUPER, ADMIN, REVOKED, ROLE_LABEL, loginToEmail, emailToLogin, weeksOf, DEFAULT_WEEKS, MIN_WEEKS, MAX_WEEKS,
          openWeek, syncedWeek, frontWeek, activeProgress, seatLink, playAddress, newMatchId, cityOrder, cityName, randomPrefix,
          seatCode, chainOfSeat, linkOfSeat, codeLabel, newPassword, fmt, esc, plural } from './js/match.js';
-import { PRODUCTS, PRODUCT_KEYS, DEMAND_KINDS, LINKS, presetParams, normalize, simulate, stats, money, demandSeries } from './js/engine.js';
+import { PRODUCTS, PRODUCT_KEYS, DEMAND_KINDS, LINKS, presetParams, normalize, simulate, stats, money, demandSeries, costsFrom } from './js/engine.js';
 import { icon, linkIcon, productIcon } from './js/icons.js';
 import { mountChart, LINK_COLORS, DEMAND_COLOR } from './js/chart.js';
 import { roomInfo } from './js/room.js';
@@ -252,7 +260,7 @@ function modal(build, cls){
   const back = document.createElement('div'); back.className = 'modal-back';
   const box = document.createElement('div'); box.className = 'modal' + (cls ? ' ' + cls : '');
   back.appendChild(box);
-  const onKey = (e) => { if(e.key === 'Escape'){ e.preventDefault(); close(); } };
+  const onKey = (e) => { if(e.key === 'Escape' && back === $('modal-root').lastElementChild){ e.preventDefault(); close(); } };
   const close = () => { back.remove(); document.removeEventListener('keydown', onKey); };
   back.addEventListener('click', (e) => { if(e.target === back) close(); });
   document.addEventListener('keydown', onKey);
@@ -886,7 +894,7 @@ $('b-addchain').onclick = async () => {
     const used = new Set(chains.map((c) => c.id));
     const city = await freeCity(used);
     const n = Math.max(M.nextChain || 0, chains.reduce((a, c) => Math.max(a, c.data.order || 0), 0) + 1);
-    const base = chains.length ? chains[chains.length - 1].data.params : presetParams(M.product || 'bag');
+    const base = M.params || (chains.length ? chains[chains.length - 1].data.params : presetParams(M.product || 'bag'));
     await S.updateDoc(P.match(current), { nextChain:n + 1, chainCount:chains.length + 1 });
     await runOps(chainOps(current, city, n, normalize(base), [false, false, false, false], !!clockDoc), 5);
     toast('Chain ' + cityName(city) + ' added' + (M.started ? ' — it starts at week 1, at its own pace' : ''));
@@ -901,7 +909,7 @@ $('btn-new').onclick = () => {
       + '<div class="field"><label for="nm-weeks">Weeks</label><input id="nm-weeks" type="number" min="' + MIN_WEEKS + '" max="' + MAX_WEEKS + '" value="' + DEFAULT_WEEKS + '"></div></div>'
       + '<div class="field"><label for="nm-prod">Product</label><select id="nm-prod">' + PRODUCT_KEYS.map((k) => '<option value="' + k + '">'
         + esc(PRODUCTS[k].label) + ' — ' + esc(PRODUCTS[k].tagline) + '</option>').join('') + '</select>'
-      + '<p class="small muted" style="margin:4px 0 0;">Every chain starts with it; each chain\'s parameters (names, delays, costs, demand) can be changed afterwards.</p></div>'
+      + '<div class="psum"><p id="nm-psum" class="small" style="margin:0;"></p><button type="button" id="nm-pedit">Change the parameters…</button></div></div>'
       + '<div class="field"><label>Played by the computer in every chain</label><div class="checks" id="nm-bots"></div>'
       + '<p class="small muted" style="margin:4px 0 0;">For fewer players than seats: e.g. 3 players a chain, the computer plays the maker. Can be changed seat by seat later.</p></div>'
       + '<div class="field"><label>Admins on this match</label><div class="checks">' + activeAdmins().map((a) =>
@@ -912,8 +920,10 @@ $('btn-new').onclick = () => {
       + '<div class="row" style="justify-content:flex-end;margin-top:12px;"><button type="button" class="ghost" data-x>Cancel</button>'
       + '<button type="button" class="primary" data-ok>Create</button></div>';
     const botsBox = box.querySelector('#nm-bots');
+    let params = presetParams(box.querySelector('#nm-prod').value);
+    const drawSum = () => { box.querySelector('#nm-psum').textContent = paramsSummary(params); };
     const drawBots = () => {
-      const pr = presetParams(box.querySelector('#nm-prod').value);
+      const pr = params;
       const was = Array.from(botsBox.querySelectorAll('input')).map((i) => i.checked);
       botsBox.innerHTML = [0, 1, 2, 3].map((k) => '<label style="display:inline-flex;margin-right:16px;"><input type="checkbox" data-k="' + k + '"'
         + (was[k] ? ' checked' : '') + '> ' + esc(pr.names[k]) + '</label>').join('');
@@ -927,7 +937,19 @@ $('btn-new').onclick = () => {
       box.querySelector('#nm-sum').innerHTML = '<b>' + nOf() + ' ' + plural(nOf(), 'chain', 'chains') + '</b> · <b>' + ppl + ' ' + plural(ppl, 'player', 'players')
         + '</b>, each on their own computer' + (bots ? ' · the computer plays ' + bots + ' ' + plural(bots, 'seat', 'seats') + ' a chain' : '') + '.';
     };
-    box.querySelector('#nm-prod').addEventListener('change', drawBots);
+    box.querySelector('#nm-prod').addEventListener('change', (e) => {
+      if(e.target.value === 'custom') return;
+      params = presetParams(e.target.value); drawSum(); drawBots();
+    });
+    box.querySelector('#nm-pedit').onclick = () => paramsEditor({ title:'Parameters of the new game', params,
+      weeks:Math.max(MIN_WEEKS, Math.min(MAX_WEEKS, Math.floor(Number(box.querySelector('#nm-weeks').value)) || DEFAULT_WEEKS)),
+      saveLabel:'Use these parameters', note:'For every chain of the game. They can be changed again until a chain starts.',
+      onSave: async (p) => {
+        params = p;
+        if(PRODUCTS[p.product]) box.querySelector('#nm-prod').value = p.product;
+        drawSum(); drawBots();
+      } });
+    drawSum();
     box.querySelector('#nm-n').addEventListener('input', sum);
     drawBots();
     box.querySelector('[data-x]').onclick = close;
@@ -945,11 +967,10 @@ $('btn-new').onclick = () => {
         const id = newMatchId();
         await S.batch([{ op:'set', path:P.match(id), data:{ name, createdAt:Date.now(), createdBy:me.uid, facilitators:facs,
           started:false, paused:false, holdWeek:null, forceWeek:0, revealed:false, finished:false, waitAny:false,
-          weeks, showWeeks:false, product, chainCount:n, nextChain:n + 1 } }]);
+          weeks, showWeeks:false, product:params.product, params, chainCount:n, nextChain:n + 1 } }]);
         let clockMade = true;
         try{ await S.setDoc(P.clock(id), { done:{}, wait:{} }); }
         catch(e){ clockMade = false; console.warn('no clock document (security rules older than this page?)', e); }
-        const params = presetParams(product);
         for(let i = 0; i < n; i++) await runOps(chainOps(id, cities[i], i + 1, params, bots, clockMade), 5);
         close();
         openMatch(id);
@@ -959,65 +980,106 @@ $('btn-new').onclick = () => {
   });
 };
 
-/* -------------------------------------------------- chain parameters */
-function editParams(c){
-  const I = INFO[c.id], locked = I.played;
-  let p = JSON.parse(JSON.stringify(I.p));
+/* ------------------------------------------------------ parameters */
+/* One line that says what a parameter set is, for the new-match dialog. */
+function paramsSummary(p){
+  p = normalize(p);
+  const same = (a) => a.every((v) => v === a[0]);
+  const lead = same(p.info.slice(1)) && same(p.ship.slice(1))
+    ? 'orders ' + p.info[1] + ' wk · goods ' + p.ship[1] + ' wk' : 'delays link by link';
+  const d = p.demand;
+  const dem = d.kind === 'step' ? d.base + ' → ' + d.to + ' from week ' + d.at : DEMAND_KINDS[d.kind].split(' —')[0].toLowerCase();
+  return (p.changed ? 'Changed: ' : '') + 'Lead times: ' + lead + ' (the maker gets its production ' + (p.info[0] + p.ship[0]) + ' weeks after ordering it) · '
+    + 'stock ' + money(p.hold[3], p) + ', shortage ' + money(p.back[3], p) + ' per ' + p.unit1 + ' a week'
+    + (p.value ? ' (a ' + p.unit1 + ' is worth ' + money(p.value, p) + ' at cost)' : '') + ' · customers ' + dem
+    + (p.lostSales ? ' · lost sales at the ' + p.short[3].toLowerCase() : '');
+}
+/* The parameters editor, for a whole game or for one chain.
+   opts: { title, params, weeks, locked, note, applyAll (per-chain: offer
+   "apply to every chain"), saveLabel, onSave(p, all) } */
+function paramsEditor(opts){
+  const locked = !!opts.locked, weeks = opts.weeks || DEFAULT_WEEKS;
+  let p = normalize(JSON.parse(JSON.stringify(opts.params)));
   modal((box, close) => {
     let chart = null;
+    const dis = locked ? ' disabled' : '';
     const field = (id, label, val, attrs) => '<div class="field"><label for="' + id + '">' + label + '</label><input id="' + id + '" '
-      + (attrs || 'type="text"') + ' value="' + esc(val) + '"' + (locked ? ' disabled' : '') + '></div>';
+      + (attrs || 'type="text"') + ' value="' + esc(val) + '"' + dis + '></div>';
     const num = (key, k, step) => '<input type="number" data-arr="' + key + '" data-i="' + k + '" step="' + (step || 1) + '" min="0" value="'
-      + esc(p[key][k]) + '"' + (locked ? ' disabled' : '') + '>';
+      + esc(p[key][k]) + '"' + dis + '>';
+    const derive = () => {
+      if(!p.value) return 'No value at cost: the stock and shortage costs are the ones in the table.';
+      const raw = p.value * p.rate / 100 / 52;
+      return 'Stock: ' + money(p.value, p) + ' × ' + p.rate + '% a year ÷ 52 = ' + raw.toFixed(2).replace('.', ',') + ' → <b>' + esc(money(p.hold[0], p))
+        + '</b> per ' + esc(p.unit1) + ' a week. Shortage: ' + p.ratio + ' × that = <b>' + esc(money(p.back[0], p)) + '</b> per ' + esc(p.unit1)
+        + ' owed a week. Set on the four links; change one in the table if it should differ.';
+    };
     const draw = () => {
       if(chart){ chart.destroy(); chart = null; }
       const d = p.demand;
       const df = (key, label) => '<div class="field"><label for="dm-' + key + '">' + label + '</label><input id="dm-' + key + '" type="number" min="0" data-dem="'
-        + key + '" value="' + esc(d[key]) + '"' + (locked ? ' disabled' : '') + '></div>';
+        + key + '" value="' + esc(d[key]) + '"' + dis + '></div>';
       let dem = '';
       if(d.kind === 'step') dem = df('base', 'Before') + df('to', 'After') + df('at', 'From week');
       else if(d.kind === 'season') dem = df('base', 'Normal') + df('peak', 'Peak') + df('start', 'Rise from week') + df('rise', 'Weeks rising')
         + df('len', 'Weeks at peak') + df('fall', 'Weeks falling');
       else if(d.kind === 'launch') dem = df('base', 'Before') + df('peak', 'Rush') + df('at', 'From week') + df('len', 'Weeks of rush') + df('to', 'Then');
       else dem = '<div class="field" style="flex:1;"><label for="dm-values">Week by week (the last value holds)</label><input id="dm-values" type="text" value="'
-        + esc(d.values.join(', ')) + '"' + (locked ? ' disabled' : '') + '></div>';
-      box.innerHTML = '<h2>Parameters — ' + esc(c.data.name) + '</h2>'
+        + esc(d.values.join(', ')) + '"' + dis + '></div>';
+      box.innerHTML = '<h2>' + esc(opts.title) + '</h2>'
         + (locked ? '<div class="banner">This chain has started: its parameters are locked, so every page replays the same weeks. '
-          + '<b>Restart</b> the chain to change them.</div>' : '')
-        + '<div class="pcols"><div class="field"><label for="pp-prod">Start from a product</label><select id="pp-prod"' + (locked ? ' disabled' : '') + '>'
-        + PRODUCT_KEYS.map((k) => '<option value="' + k + '"' + (k === p.product ? ' selected' : '') + '>' + esc(PRODUCTS[k].label) + '</option>').join('')
-        + (p.product === 'custom' ? '<option value="custom" selected>Custom</option>' : '') + '</select></div>'
+          + '<b>Restart</b> the chain to change them.</div>' : (opts.note ? '<p class="small muted" style="margin-top:0;">' + opts.note + '</p>' : ''))
+        + '<div class="pcols"><div class="field"><label for="pp-prod">Start from a product</label><div class="row" style="flex-wrap:nowrap;">'
+        + '<select id="pp-prod"' + dis + '>'
+        + PRODUCT_KEYS.map((k) => '<option value="' + k + '"' + (k === p.product ? ' selected' : '') + '>' + esc(PRODUCTS[k].label)
+          + (k === p.product && p.changed ? ' — changed' : '') + '</option>').join('')
+        + (p.product === 'custom' ? '<option value="custom" selected>Custom</option>' : '') + '</select>'
+        + (p.changed && !locked && PRODUCTS[p.product] ? '<button type="button" id="pp-reset" class="ghost" style="flex:none;" title="Back to the values of the product">Reset</button>' : '')
+        + '</div></div>'
         + field('pp-label', 'Product name (shown to players)', p.label) + '</div>'
+        + '<h3 class="psec">Costs</h3>'
+        + '<div class="pcols4">' + field('pp-value', 'Value of a ' + esc(p.unit1) + ' at cost (' + esc(p.currency) + ')', p.value, 'type="number" min="0" step="10"')
+        + field('pp-price', 'Retail price (' + esc(p.currency) + ')', p.price, 'type="number" min="0" step="10"')
+        + field('pp-rate', 'Carrying cost (% a year)', p.rate, 'type="number" min="0" max="100" step="1"')
+        + field('pp-ratio', 'Shortage = stock cost ×', p.ratio, 'type="number" min="0" step="0.5"') + '</div>'
+        + '<p class="small muted" id="pp-derive" style="margin:-4px 0 0;">' + derive() + '</p>'
+        + '<h3 class="psec">Lead times</h3>'
+        + '<div class="row" style="align-items:flex-end;margin-bottom:4px;">'
+        + '<div class="field" style="margin:0;"><label for="pp-allinfo">Orders take (wk)</label><input id="pp-allinfo" type="number" min="1" max="12" value="' + p.info[1] + '" style="width:110px;"' + dis + '></div>'
+        + '<div class="field" style="margin:0;"><label for="pp-allship">Goods take (wk)</label><input id="pp-allship" type="number" min="1" max="16" value="' + p.ship[1] + '" style="width:110px;"' + dis + '></div>'
+        + '<button type="button" id="pp-alllead"' + dis + '>Set for the four links</button>'
+        + '<span class="small muted">the maker: the same weeks before production starts, then the same production time</span></div>'
+        + '<h3 class="psec">Link by link</h3>'
         + '<table class="pgrid"><thead><tr><th></th>' + [0, 1, 2, 3].map((k) => '<th>Link ' + (k + 1) + '</th>').join('') + '</tr></thead><tbody>'
-        + '<tr><td>Name</td>' + [0, 1, 2, 3].map((k) => '<td><input type="text" data-arr="names" data-i="' + k + '" value="' + esc(p.names[k]) + '"'
-          + (locked ? ' disabled' : '') + '></td>').join('') + '</tr>'
+        + '<tr><td>Name</td>' + [0, 1, 2, 3].map((k) => '<td><input type="text" data-arr="names" data-i="' + k + '" value="' + esc(p.names[k]) + '"' + dis + '></td>').join('') + '</tr>'
         + '<tr><td>Short name</td>' + [0, 1, 2, 3].map((k) => '<td><input type="text" maxlength="14" data-arr="short" data-i="' + k + '" value="'
-          + esc(p.short[k]) + '"' + (locked ? ' disabled' : '') + '></td>').join('') + '</tr>'
+          + esc(p.short[k]) + '"' + dis + '></td>').join('') + '</tr>'
         + '<tr><td title="Link 1: weeks before production starts. Others: weeks for an order to reach the supplier">Order delay (wk)</td>'
           + [0, 1, 2, 3].map((k) => '<td>' + num('info', k) + '</td>').join('') + '</tr>'
         + '<tr><td title="Link 1: production time. Others: transport from the supplier">Production / transport (wk)</td>'
           + [0, 1, 2, 3].map((k) => '<td>' + num('ship', k) + '</td>').join('') + '</tr>'
-        + '<tr><td>Stock cost / unit / wk</td>' + [0, 1, 2, 3].map((k) => '<td>' + num('hold', k, 0.1) + '</td>').join('') + '</tr>'
-        + '<tr><td>Backlog cost / unit / wk</td>' + [0, 1, 2, 3].map((k) => '<td>' + num('back', k, 0.1) + '</td>').join('') + '</tr>'
+        + '<tr><td>Stock cost / unit / wk</td>' + [0, 1, 2, 3].map((k) => '<td>' + num('hold', k, 0.5) + '</td>').join('') + '</tr>'
+        + '<tr><td>Shortage cost / unit / wk</td>' + [0, 1, 2, 3].map((k) => '<td>' + num('back', k, 0.5) + '</td>').join('') + '</tr>'
         + '<tr><td>Stock at the start</td>' + [0, 1, 2, 3].map((k) => '<td>' + num('stock0', k) + '</td>').join('') + '</tr>'
         + '</tbody></table>'
-        + '<div class="checks"><label><input type="checkbox" id="pp-lost"' + (p.lostSales ? ' checked' : '') + (locked ? ' disabled' : '')
-        + '> At link 4, a client who finds nothing leaves: the sale is lost (its cost, once per sale, is link 4\'s backlog cost)</label></div>'
+        + '<div class="checks"><label><input type="checkbox" id="pp-lost"' + (p.lostSales ? ' checked' : '') + dis
+        + '> At link 4, a client who finds nothing leaves: the sale is lost (its cost, once per sale, is link 4\'s shortage cost)</label></div>'
         + '<div class="pcols">' + field('pp-cust', 'Customers (name)', p.customer) + '<div class="pcols">' + field('pp-unit', 'Unit (plural)', p.unit)
         + field('pp-unit1', 'Unit (one)', p.unit1) + '</div></div>'
-        + '<div class="pcols">' + field('pp-cur', 'Currency', p.currency) + field('pp-flow', 'Weekly flow at the start (orders, deliveries, demand)', p.flow0, 'type="number" min="0"') + '</div>'
-        + '<h3 style="font-size:16px;margin:8px 0 6px;">Customer demand</h3>'
-        + '<div class="field"><select id="pp-dkind"' + (locked ? ' disabled' : '') + '>' + Object.keys(DEMAND_KINDS).map((k) => '<option value="' + k + '"'
+        + '<div class="pcols">' + field('pp-note', 'What a unit is (shown to players, e.g. a case of 6 bottles)', p.unitNote)
+        + '<div class="pcols">' + field('pp-cur', 'Currency', p.currency) + field('pp-flow', 'Weekly flow at the start', p.flow0, 'type="number" min="0"') + '</div></div>'
+        + '<h3 class="psec">Customer demand</h3>'
+        + '<div class="field"><select id="pp-dkind"' + dis + '>' + Object.keys(DEMAND_KINDS).map((k) => '<option value="' + k + '"'
           + (k === d.kind ? ' selected' : '') + '>' + esc(DEMAND_KINDS[k]) + '</option>').join('') + '</select></div>'
         + '<div class="dem-fields">' + dem + '</div><div id="pp-chart"></div>'
         + field('pp-story', 'What happened at the counter (told in the debrief, never to players before)', p.story)
         + '<p id="pp-err" class="err hidden"></p>'
         + '<div class="row" style="justify-content:space-between;margin-top:12px;">'
-        + (locked ? '<span></span>' : '<label class="small" style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600;"><input type="checkbox" id="pp-all" style="width:auto;min-height:0;"> Apply to every chain that has not started</label>')
+        + (opts.applyAll && !locked ? '<label class="small" style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600;"><input type="checkbox" id="pp-all" style="width:auto;min-height:0;"> Apply to every chain that has not started</label>' : '<span></span>')
         + '<div class="row"><button type="button" class="ghost" data-x>' + (locked ? 'Close' : 'Cancel') + '</button>'
-        + (locked ? '' : '<button type="button" class="primary" data-ok>Save</button>') + '</div></div>';
-      chart = mountChart(box.querySelector('#pp-chart'), { theme:'light', weeks:W(), height:150, legend:false, endLabels:false,
-        series:[{ name:'Demand', color:DEMAND_COLOR.light, values:demandSeries(normalize(p).demand, W()), dash:true }] });
+        + (locked ? '' : '<button type="button" class="primary" data-ok>' + esc(opts.saveLabel || 'Save') + '</button>') + '</div></div>';
+      chart = mountChart(box.querySelector('#pp-chart'), { theme:'light', weeks, height:150, legend:false, endLabels:false,
+        series:[{ name:'Demand', color:DEMAND_COLOR.light, values:demandSeries(normalize(p).demand, weeks), dash:true }] });
       wire();
     };
     const read = () => {
@@ -1027,15 +1089,19 @@ function editParams(c){
       });
       const g = (id) => box.querySelector('#' + id);
       p.label = g('pp-label').value; p.customer = g('pp-cust').value; p.unit = g('pp-unit').value; p.unit1 = g('pp-unit1').value;
-      p.currency = g('pp-cur').value; p.flow0 = Number(g('pp-flow').value); p.story = g('pp-story').value;
+      p.unitNote = g('pp-note').value; p.currency = g('pp-cur').value; p.flow0 = Number(g('pp-flow').value); p.story = g('pp-story').value;
       p.lostSales = g('pp-lost').checked;
+      p.value = Number(g('pp-value').value); p.price = Number(g('pp-price').value);
+      p.rate = Number(g('pp-rate').value); p.ratio = Number(g('pp-ratio').value);
       box.querySelectorAll('[data-dem]').forEach((i) => { p.demand[i.dataset.dem] = Number(i.value); });
       const dv = g('dm-values'); if(dv) p.demand.values = dv.value;
-      if(p.product !== 'custom'){
+    };
+    /* a preset that has been changed keeps its product (and its icon), marked as changed */
+    const settle = () => {
+      if(PRODUCTS[p.product]){
         const pre = presetParams(p.product), q = normalize(p);
-        const same = ['info', 'ship', 'hold', 'back', 'stock0', 'names'].every((k) => JSON.stringify(pre[k]) === JSON.stringify(q[k]))
-          && pre.lostSales === q.lostSales && JSON.stringify(pre.demand) === JSON.stringify(q.demand);
-        if(!same) p.product = 'custom';
+        p.changed = !(['info', 'ship', 'hold', 'back', 'stock0', 'names', 'value', 'price', 'unit'].every((k) => JSON.stringify(pre[k]) === JSON.stringify(q[k]))
+          && pre.lostSales === q.lostSales && JSON.stringify(pre.demand) === JSON.stringify(q.demand));
       }
       p = normalize(p);
     };
@@ -1046,29 +1112,69 @@ function editParams(c){
         if(e.target.value === 'custom') return;
         p = presetParams(e.target.value); draw();
       });
+      const rs = box.querySelector('#pp-reset'); if(rs) rs.onclick = () => { p = presetParams(p.product); draw(); };
+      /* value, carrying rate or ratio changed: the costs of the four links follow */
+      ['pp-value', 'pp-rate', 'pp-ratio'].forEach((id) => box.querySelector('#' + id).addEventListener('change', () => {
+        read();
+        if(p.value > 0){ const c = costsFrom(p.value, p.rate, p.ratio); p.hold = [c.hold, c.hold, c.hold, c.hold]; p.back = [c.back, c.back, c.back, c.back]; }
+        settle(); draw();
+      }));
+      box.querySelector('#pp-alllead').onclick = () => {
+        read();
+        const i = Math.max(1, Math.floor(Number(box.querySelector('#pp-allinfo').value)) || 1);
+        const sh = Math.max(1, Math.floor(Number(box.querySelector('#pp-allship').value)) || 1);
+        p.info = [i, i, i, i]; p.ship = [sh, sh, sh, sh];
+        settle(); draw();
+      };
       box.querySelector('#pp-dkind').addEventListener('change', (e) => {
         read();
         const base = p.demand.base != null ? p.demand.base : p.flow0;
         const k = e.target.value;
         p.demand = k === 'step' ? { kind:k, base, to:base * 2, at:5 } : k === 'season' ? { kind:k, base, peak:base * 2, start:9, rise:3, len:4, fall:2 }
-          : k === 'launch' ? { kind:k, base, peak:base * 3, at:5, len:4, to:base * 2 } : { kind:k, values:demandSeries(p.demand, Math.min(W(), 40)).slice(1) };
-        p = normalize(p); draw();
+          : k === 'launch' ? { kind:k, base, peak:base * 3, at:5, len:4, to:base * 2 } : { kind:k, values:demandSeries(p.demand, Math.min(weeks, 40)).slice(1) };
+        settle(); draw();
       });
-      box.querySelectorAll('[data-dem], #dm-values').forEach((i) => i.addEventListener('change', () => { read(); draw(); }));
+      box.querySelectorAll('[data-dem], #dm-values, #pp-unit1').forEach((i) => i.addEventListener('change', () => { read(); settle(); draw(); }));
       box.querySelector('[data-ok]').onclick = async () => {
-        read();
+        read(); settle();
+        const ok = box.querySelector('[data-ok]'); ok.disabled = true;
         try{
-          const targets = box.querySelector('#pp-all').checked ? chains.filter((x) => !INFO[x.id].played) : [c];
-          /* update, not a merge: params is replaced as a whole (no stale keys) */
-          await runOps(targets.map((x) => ({ op:'update', path:P.chain(current, x.id), data:{ params:p } })), 5);
+          const all = !!(box.querySelector('#pp-all') && box.querySelector('#pp-all').checked);
+          await opts.onSave(p, all);
           if(chart) chart.destroy();
-          close(); toast(targets.length > 1 ? 'Saved for ' + targets.length + ' chains' : 'Saved');
-        }catch(e){ const er = box.querySelector('#pp-err'); er.textContent = S.explain(e); er.classList.remove('hidden'); }
+          close();
+        }catch(e){ ok.disabled = false; const er = box.querySelector('#pp-err'); er.textContent = S.explain(e); er.classList.remove('hidden'); }
       };
     };
     draw();
   }, 'wide');
 }
+/* one chain */
+function editParams(c){
+  const I = INFO[c.id];
+  paramsEditor({ title:'Parameters — chain ' + c.data.name, params:I.p, weeks:W(), locked:I.played, applyAll:true,
+    onSave: async (p, all) => {
+      const targets = all ? chains.filter((x) => !INFO[x.id].played) : [c];
+      /* update, not a merge: params is replaced as a whole (no stale keys) */
+      await runOps(targets.map((x) => ({ op:'update', path:P.chain(current, x.id), data:{ params:p } })), 5);
+      toast(targets.length > 1 ? 'Saved for ' + targets.length + ' chains' : 'Saved');
+    } });
+}
+/* the whole game: every chain that has not started, and the chains added later */
+$('b-params').onclick = () => {
+  const started = chains.filter((c) => INFO[c.id] && INFO[c.id].played);
+  const base = M.params || (chains[0] && INFO[chains[0].id] ? INFO[chains[0].id].p : presetParams(M.product || 'bag'));
+  paramsEditor({ title:'Parameters of the game', params:base, weeks:W(), saveLabel:'Save for the game',
+    note:'For every chain of the game, and the chains added later.' + (started.length ? ' <b>' + started.length + ' '
+      + plural(started.length, 'chain has', 'chains have') + ' started</b> and keep their parameters (restart a chain to give it these).' : '')
+      + ' One chain can still be set apart with its own <b>Parameters…</b> button.',
+    onSave: async (p) => {
+      const targets = chains.filter((c) => !(INFO[c.id] && INFO[c.id].played));
+      await S.updateDoc(P.match(current), { params:p, product:p.product });
+      await runOps(targets.map((x) => ({ op:'update', path:P.chain(current, x.id), data:{ params:p } })), 5);
+      toast('Saved for ' + targets.length + ' ' + plural(targets.length, 'chain', 'chains'));
+    } });
+};
 
 /* --------------------------------------------- admin accounts (super) */
 $('btn-users').onclick = () => {
