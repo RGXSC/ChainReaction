@@ -2,7 +2,7 @@
    Also prints, for every product, how a chain of typical-player bots and a
    chain of calm bots fare: a quick look at whether the presets play well. */
 import { presetParams, normalize, simulate, stats, replay, view, seatWeek, demandSeries,
-         PRODUCT_KEYS, PRODUCTS, money, niceCost, costsFrom } from '../public/js/engine.js';
+         PRODUCT_KEYS, PRODUCTS, money, niceCost, costsFromPrice } from '../public/js/engine.js';
 
 let fails = 0;
 const check = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if(!cond) fails++; };
@@ -100,7 +100,8 @@ const orders = (fn, W) => [0, 1, 2, 3].map((k) => { const o = {}; for(let w = 1;
   check(view(sw, 0, 5).planned.length === 1 && view(sw, 0, 5).goodsIn.length === 8, 'a long pipe: 1 order planned, 8 weeks in production');
 }
 
-/* 6b. the presets: the original lead times, realistic rounded costs, shortage = 2 x stock */
+/* 6b. the presets: the original lead times, and the costs of the CentraleSupélec
+   game in proportion to the price (stock 0.5 %, shortage 1 %, per week) */
 {
   const ok = PRODUCT_KEYS.every((k) => {
     const p = presetParams(k);
@@ -108,10 +109,17 @@ const orders = (fn, W) => [0, 1, 2, 3].map((k) => { const o = {}; for(let w = 1;
       && p.flow0 === 4 && p.demand.kind === 'step' && p.demand.to === 8 && p.back.every((b, j) => b === 2 * p.hold[j]);
   });
   check(ok, 'every product: orders 2 weeks, goods 2 weeks, 12 in stock, 4 a week then 8, backlog, shortage = 2 x stock');
-  check(niceCost(0.43) === 0.5 && niceCost(2.4) === 2 && niceCost(12) === 10 && niceCost(19.2) === 20 && niceCost(144) === 140,
-    'costs are rounded the way people quote them');
-  const b = costsFrom(500, 25, 2);
-  check(b.hold === 2 && b.back === 4, 'a 500 € bag: 2 € a week in stock, 4 € a week owed');
+  check(niceCost(0.2) === 0.5 && niceCost(1.4) === 1.5 && niceCost(12.4) === 12 && niceCost(144) === 145 && niceCost(0) === 0,
+    'costs are rounded the way people quote them (0.5 steps, units, 5s)');
+  const c = costsFromPrice(100);
+  check(c.hold === 0.5 && c.back === 1, 'a case priced 100: 0.5 a week in stock, 1 a week owed (the CentraleSupélec game)');
+  const b = costsFromPrice(2000);
+  check(b.hold === 10 && b.back === 20, 'a 2 000 € bag: 10 € a week in stock, 20 € a week owed');
+  const cl = presetParams('classic');
+  check(cl.price === 100 && cl.hold[0] === 0.5 && cl.back[0] === 1, 'the classic preset is the CentraleSupélec game');
+  const q = normalize(Object.assign(presetParams('bag'), { price:4000, hold:[1, 1, 1, 1], back:[3, 3, 3, 3] }));
+  check(q.hold.join() === '20,20,20,20' && q.back.join() === '40,40,40,40', 'the price sets the costs of the four links (4 000 € → 20 / 40)');
+  check(money(1.5, cl) === '1,5 pts' && money(10000, presetParams('bag'), true) === '10 000 €', 'small costs keep their half, a price is written in full');
 }
 
 /* 7. normalize keeps bad input in range */

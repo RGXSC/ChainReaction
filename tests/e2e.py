@@ -100,15 +100,16 @@ async def main():
         await ad.fill('#nm-name', 'Test seminar'); await ad.fill('#nm-n', '3'); await ad.fill('#nm-weeks', '12')
         await ad.select_option('#nm-prod', 'bag')
         summary = await ad.inner_text('#nm-psum')
-        check('orders 2 wk · goods 2 wk' in summary and '4 weeks after' in summary and '2 €' in summary and '4 €' in summary,
-              'new match: the original lead times and a 500 € bag (2 € in stock, 4 € owed a week)')
+        check('orders 2 wk · goods 2 wk' in summary and '4 weeks after' in summary and 'price 2 000 € → stock 10 €, shortage 20 €' in summary,
+              'new match: the original lead times and a 2 000 € bag (10 € in stock, 20 € owed a week)')
         await ad.click('#nm-pedit'); await ad.wait_for_timeout(300)
-        await ad.fill('#pp-value', '1000'); await ad.press('#pp-value', 'Tab'); await ad.wait_for_timeout(250)
-        h = await ad.input_value('[data-arr="hold"][data-i="0"]'); b = await ad.input_value('[data-arr="back"][data-i="3"]')
-        check(h == '5' and b == '10', 'the editor works the costs out: a 1 000 € bag, 5 € a week in stock, 10 € owed')
+        check(await ad.query_selector('[data-arr="hold"]') is None and await ad.query_selector('#pp-value') is None, 'the editor asks for the price only')
+        await ad.fill('#pp-price', '4000'); await ad.press('#pp-price', 'Tab'); await ad.wait_for_timeout(250)
+        dv = await ad.inner_text('#pp-derive')
+        check('20 €' in dv and '40 €' in dv, 'the editor works the costs out: a 4 000 € bag, 20 € a week in stock, 40 € owed')
         await ad.screenshot(path=str(OUT / '0-params-editor.png'))
         await ad.click('#modal-root > .modal-back:last-child [data-ok]'); await ad.wait_for_timeout(300)
-        check('5 €' in await ad.inner_text('#nm-psum'), 'the new match takes the edited parameters')
+        check('price 4 000 € → stock 20 €, shortage 40 €' in await ad.inner_text('#nm-psum'), 'the new match takes the edited parameters')
         await ad.click('#modal-root > .modal-back:last-child [data-ok]'); await ad.wait_for_timeout(1800)
         d = await db(ad)
         codes = sorted(k.split('/')[1] for k in d if k.startswith('codes/'))
@@ -121,15 +122,15 @@ async def main():
         check(all(v is False for v in clock['wait'].values()), 'Others wait unticked on every chain')
         check(await ad.is_checked('#c-codes'), 'codes and passwords shown before the start')
         cp = d[f'matches/{mid}/chains/{A}']['params']
-        check(cp['hold'] == [5, 5, 5, 5] and cp['back'] == [10, 10, 10, 10] and cp['info'] == [2, 2, 2, 2] and cp['ship'] == [2, 2, 2, 2],
+        check(cp['price'] == 4000 and cp['hold'] == [20, 20, 20, 20] and cp['back'] == [40, 40, 40, 40] and cp['info'] == [2, 2, 2, 2] and cp['ship'] == [2, 2, 2, 2],
               'every chain starts with the parameters of the game')
         await ad.click('#b-params'); await ad.wait_for_timeout(300)
-        await ad.fill('#pp-ratio', '3'); await ad.press('#pp-ratio', 'Tab'); await ad.wait_for_timeout(250)
+        await ad.fill('#pp-price', '3000'); await ad.press('#pp-price', 'Tab'); await ad.wait_for_timeout(250)
         await ad.click('#pp-alllead'); await ad.wait_for_timeout(150)
         await ad.click('#modal-root > .modal-back:last-child [data-ok]'); await ad.wait_for_timeout(900)
         d = await db(ad)
-        check(all(d[f'matches/{mid}/chains/{c}']['params']['back'] == [15, 15, 15, 15] for c in chains)
-              and d[f'matches/{mid}']['params']['ratio'] == 3, 'Parameters of the game: every chain follows (shortage 3 x stock)')
+        check(all(d[f'matches/{mid}/chains/{c}']['params']['hold'] == [15, 15, 15, 15] and d[f'matches/{mid}/chains/{c}']['params']['back'] == [30, 30, 30, 30] for c in chains)
+              and d[f'matches/{mid}']['params']['price'] == 3000, 'Parameters of the game: every chain follows (a 3 000 € bag: 15 € / 30 €)')
         # chain B: the computer plays three seats; chain C: all four (a demo chain)
         for k in range(3):
             await ad.click(f'tr[data-s="{B}-{k+1}"] [data-a="bot"]'); await ad.wait_for_timeout(150)
@@ -152,6 +153,8 @@ async def main():
         check(st['screen'] == 'brief', 'a seat link signs straight in, to the briefing')
         txt = await P[f'{A}-2'].inner_text('#screen-brief')
         check('Central warehouse' in txt and 'Atelier' in txt and 'No talking' in txt, 'the briefing names the link, its supplier and the rules')
+        check('15 € per bag in stock' in txt and 'sells for 3 000 €' in txt and '30 € per bag owed' in txt and 'twice the stock cost' in txt,
+              'the briefing gives the price and the costs it sets')
         check('celebrity' not in txt.lower(), 'the briefing never tells what the customers will do')
         await P[f'{A}-2'].screenshot(path=str(OUT / '2-briefing.png'), full_page=True)
         for i, (s, pg) in enumerate(P.items()):

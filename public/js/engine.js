@@ -51,35 +51,35 @@ export const LINKS = 4;
               before production starts).
      ship[k]: weeks for goods to reach link k from its supplier (link 1:
               production time).
-   Costs - per unit and per week, from the product's value at cost price:
-     stock     value x carrying rate (25 % a year) / 52, rounded (niceCost)
+   Costs - the proportions of that game (0.5 for a unit in stock, 1 for a
+   unit owed, per week, for a case priced 100), from ONE parameter, the price
+   of a unit:
+     stock     0.5 % of the price a week (about 26 % a year), rounded (niceCost)
      shortage  twice the stock cost (a unit owed, per week)
    As in the classic game, every link carries a backlog (no lost sale) and
    the customers buy 4 a week, then 8 from week 5.
    --------------------------------------------------------------------------- */
-export const CARRY_RATE = 25;           /* % a year of the unit's value: capital, storage, insurance, obsolescence */
-export const SHORT_RATIO = 2;           /* a unit short costs twice a unit in stock */
-/* a cost that reads well: steps of 0.5 under 1, whole units under 10,
-   steps of 5 under 100, of 10 above */
+export const STOCK_PCT = 0.5;           /* % of the price, per unit in stock and per week */
+export const SHORT_FACTOR = 2;          /* a unit owed costs twice a unit in stock */
+/* a cost that reads well: steps of 0.5 under 10, whole units under 100,
+   steps of 5 above */
 export function niceCost(x){
   if(!(x > 0)) return 0;
-  if(x < 1) return Math.max(0.5, Math.round(x * 2) / 2);
-  if(x < 10) return Math.round(x);
-  if(x < 100) return Math.round(x / 5) * 5;
-  return Math.round(x / 10) * 10;
+  if(x < 10) return Math.max(0.5, Math.round(x * 2) / 2);
+  if(x < 100) return Math.round(x);
+  return Math.round(x / 5) * 5;
 }
-/* the weekly stock and shortage costs of a unit worth `value` */
-export function costsFrom(value, rate, ratio){
-  const hold = niceCost(value * rate / 100 / 52);
-  return { hold, back:Math.round(hold * ratio * 100) / 100 };
+/* the weekly stock and shortage costs of a unit sold at `price` */
+export function costsFromPrice(price){
+  const hold = niceCost(price * STOCK_PCT / 100);
+  return { hold, back:hold * SHORT_FACTOR };
 }
 const BASE = {
   info: [2, 2, 2, 2], ship: [2, 2, 2, 2], lostSales: false,
-  stock0: [12, 12, 12, 12], flow0: 4, demand: { kind: 'step', base: 4, to: 8, at: 5 },
-  currency: '€', rate: CARRY_RATE, ratio: SHORT_RATIO
+  stock0: [12, 12, 12, 12], flow0: 4, demand: { kind: 'step', base: 4, to: 8, at: 5 }, currency: '€'
 };
 function preset(label, tagline, p){
-  const c = p.value ? costsFrom(p.value, CARRY_RATE, SHORT_RATIO) : { hold:p.hold, back:p.back };
+  const c = costsFromPrice(p.price);
   const params = Object.assign(JSON.parse(JSON.stringify(BASE)), p, { hold:[c.hold, c.hold, c.hold, c.hold], back:[c.back, c.back, c.back, c.back] });
   return { label, tagline, params };
 }
@@ -87,37 +87,37 @@ export const PRODUCTS = {
   bag: preset('Leather goods', 'A handbag, from the atelier to the boutique', {
     names: ['Atelier', 'Central warehouse', 'Regional hub', 'Boutique'], short: ['Atelier', 'Central', 'Hub', 'Boutique'],
     customer: 'Clients', unit: 'bags', unit1: 'bag', unitNote: 'a handbag',
-    value: 500, price: 2500,
+    price: 2000,
     story: 'A celebrity is seen with the bag: from one week to the next, the boutique sells twice as many.'
   }),
   champagne: preset('Champagne', 'A cuvée, from the cellars to the wine shop', {
     names: ['Cellars', 'Maison warehouse', 'Importer', 'Wine shop'], short: ['Cellars', 'Maison', 'Importer', 'Shop'],
     customer: 'Consumers', unit: 'cases', unit1: 'case', unitNote: 'a case of 6 bottles',
-    value: 120, price: 300,
+    price: 300,
     story: 'A famous critic praises the cuvée: from one week to the next, the shop sells twice as many cases.'
   }),
   perfume: preset('Perfume', 'A fragrance, from the plant to the beauty store', {
     names: ['Plant', 'Central DC', 'Distributor', 'Beauty store'], short: ['Plant', 'Central', 'Distributor', 'Store'],
     customer: 'Shoppers', unit: 'cartons', unit1: 'carton', unitNote: 'a carton of 6 bottles',
-    value: 90, price: 900,
+    price: 600,
     story: 'A new face in the campaign: from one week to the next, the store sells twice as many.'
   }),
   watches: preset('Watches', 'A watch, from the manufacture to the boutique', {
     names: ['Manufacture', 'Central warehouse', 'Regional hub', 'Boutique'], short: ['Manufacture', 'Central', 'Hub', 'Boutique'],
     customer: 'Clients', unit: 'watches', unit1: 'watch', unitNote: 'a watch',
-    value: 2500, price: 8000,
+    price: 8000,
     story: 'A new ambassador wears it: from one week to the next, the boutique sells twice as many.'
   }),
   jewelry: preset('Jewelry', 'A jewel, from the atelier to the boutique', {
     names: ['Atelier', 'Central warehouse', 'Regional hub', 'Boutique'], short: ['Atelier', 'Central', 'Hub', 'Boutique'],
     customer: 'Clients', unit: 'pieces', unit1: 'piece', unitNote: 'a jewel',
-    value: 4000, price: 12000,
+    price: 10000,
     story: 'An actress wears it on the red carpet: from one week to the next, the boutique sells twice as many.'
   }),
   classic: preset('Classic beer game', 'The original: beer, from the brewery to the retailer', {
     names: ['Brewery', 'Distributor', 'Wholesaler', 'Retailer'], short: ['Brewery', 'Distributor', 'Wholesaler', 'Retailer'],
     customer: 'Consumers', unit: 'cases', unit1: 'case', unitNote: '', currency: 'pts',
-    value: 0, price: 0, hold: 0.5, back: 1,
+    price: 100,
     story: 'Customers buy 4 cases a week, then 8.'
   })
 };
@@ -165,12 +165,9 @@ export function normalize(p){
   q.unit = String(p.unit || base.unit).slice(0, 16);
   q.unit1 = String(p.unit1 || base.unit1).slice(0, 16);
   q.unitNote = String(p.unitNote == null ? (base.unitNote || '') : p.unitNote).slice(0, 40);
-  /* the economics behind the costs (shown, and used by the editor to work
-     the costs out); the simulation itself uses hold and back */
-  q.value = num(p.value, 0, 1e7, base.value || 0);
+  /* the price of a unit sets the costs (stock 0.5 % a week, shortage twice
+     that, rounded); without a price, the costs given link by link */
   q.price = num(p.price, 0, 1e7, base.price || 0);
-  q.rate = num(p.rate, 0, 100, base.rate == null ? CARRY_RATE : base.rate);
-  q.ratio = num(p.ratio, 0, 100, base.ratio == null ? SHORT_RATIO : base.ratio);
   q.currency = String(p.currency == null ? base.currency : p.currency).slice(0, 6);
   /* the maker may plan the same week (0); between links an order takes at
      least a week, and goods too */
@@ -178,6 +175,10 @@ export function normalize(p){
   q.ship = arr4(p.ship, (v, k) => int(v, 1, 16, base.ship[k]));
   q.hold = arr4(p.hold, (v, k) => num(v, 0, 1e5, base.hold[k]));
   q.back = arr4(p.back, (v, k) => num(v, 0, 1e6, base.back[k]));
+  if(q.price > 0){
+    const c = costsFromPrice(q.price);
+    q.hold = [c.hold, c.hold, c.hold, c.hold]; q.back = [c.back, c.back, c.back, c.back];
+  }
   q.lostSales = !!p.lostSales;
   q.stock0 = arr4(p.stock0, (v, k) => int(v, 0, 9999, base.stock0[k]));
   q.flow0 = int(p.flow0, 0, 999, base.flow0);
@@ -452,11 +453,13 @@ export function replay(p, weeks, seed, kind, extra){
 }
 
 /* the total cost of a sim in the currency of its parameters */
-export function money(v, p){
+/* exact: no k / M (a price) */
+export function money(v, p, exact){
   const c = (p && p.currency) || '';
   const a = Math.abs(v);
-  const s = a >= 1e6 ? (v / 1e6).toFixed(2).replace(/\.?0+$/, '') + ' M'
-          : a >= 1e4 ? Math.round(v / 1e3) + ' k'
+  const s = !exact && a >= 1e6 ? (v / 1e6).toFixed(2).replace(/\.?0+$/, '').replace('.', ',') + ' M'
+          : !exact && a >= 1e4 ? Math.round(v / 1e3) + ' k'
+          : a < 100 && Math.round(v) !== v ? (Math.round(v * 10) / 10).toLocaleString('fr-FR', { maximumFractionDigits:1 })   /* 0,5 · 1,5 */
           : Math.round(v).toLocaleString('fr-FR').replace(/ | /g, ' ');
   return c ? s + (/^[A-Za-z]/.test(c) ? ' ' + c : (/ [kM]$/.test(s) ? '' : ' ') + c) : s;
 }

@@ -144,9 +144,8 @@ function rulesHTML(){
     out.push(card('slip', 'Orders travel', 'Your order reaches the ' + esc(sup) + ' <b>' + wk(p.info[k]) + '</b> later.'));
     out.push(card('truck', 'Goods travel', 'Goods take <b>' + wk(p.ship[k]) + '</b> from the ' + esc(sup) + ' to you.'));
   }
-  const worth = p.value ? ' ' + cap(p.unitNote || ('a ' + u1)) + ' is worth <b>' + esc(cur(p.value)) + '</b> at cost'
-    + (p.price ? ', <b>' + esc(cur(p.price)) + '</b> in the shop' : '') + '.' : '';
-  out.push(card('coin', 'Stock costs', '<b>' + esc(cur(p.hold[k])) + '</b> per ' + esc(u1) + ' in stock, per week.' + worth));
+  const priced = p.price ? ' ' + cap(p.unitNote || ('a ' + u1)) + ' sells for <b>' + esc(money(p.price, p, true)) + '</b>.' : '';
+  out.push(card('coin', 'Stock costs', '<b>' + esc(cur(p.hold[k])) + '</b> per ' + esc(u1) + ' in stock, per week.' + priced));
   const twice = p.hold[k] > 0 && Math.abs(p.back[k] - 2 * p.hold[k]) < 1e-9 ? ' — twice the stock cost' : '';
   if(k === LINKS - 1 && p.lostSales){
     out.push(card('alert', 'A missed sale', 'A client who finds nothing leaves: <b>' + esc(cur(p.back[k])) + '</b> per sale lost.', true));
