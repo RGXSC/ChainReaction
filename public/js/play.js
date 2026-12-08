@@ -532,7 +532,8 @@ function renderLanes(v, step){
   for(let d = 1; d <= p.info[k]; d++){
     const o = at(maker ? v.planned : v.ordersOut, d);
     const html = o ? piece(o.qty, 'mine', 'slip', 'You ordered it', ko(w + d - p.info[k]))
-      : (d === p.info[k] && mineNow ? piece(v.order, 'mine fresh', 'slip', 'Your order of this week', ko(w)) : '');
+      : (d === p.info[k] && mineNow ? piece(v.order, 'mine fresh', 'slip', 'Your order of this week', ko(w))
+      : (d === p.info[k] && step === 4 ? '<div class="hole next">your order</div>' : ''));
     outPlaces.push(place(maker ? 'starts ' + inW(d) : inW(d), html));
   }
   const tl = lane(maker ? 'Planned' : 'Your orders, on their way', '◀', outPlaces, 'production starts the week you order', 'oout');

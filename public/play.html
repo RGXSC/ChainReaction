@@ -264,7 +264,12 @@
                       min-height:calc(var(--piece) + 22px); display:flex; align-items:center; }
   .place{ position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; }
   .place .hole, .place .slot{ width:100%; max-width:176px; height:var(--piece); border-radius:12px; }
-  .place .hole{ --bd:#cfd6de; --bg:#f9fafb; border:2px dashed var(--bd); background:var(--bg); }
+  .place .hole{ --bd:#cfd6de; --bg:#f9fafb; position:relative; border:2px dashed var(--bd); background:var(--bg); }   /* relative: its arrow layers fit it, not its caption */
+  /* step 4: the empty place where the order of this week sets off */
+  .place .hole.next{ --bd:var(--accent); --bg:var(--accent-soft); display:flex; align-items:center; justify-content:center;
+                     font-size:12.5px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--accent); text-align:center; }
+  .place .hole.next.al{ padding-left:calc(var(--tip) * .55); }
+  .place .hole.next.ar{ padding-right:calc(var(--tip) * .55); }
   .place .t{ font-size:12.5px; color:var(--ink-soft); font-weight:600; white-space:nowrap; line-height:1.2; }
   .place.now .t{ color:var(--live); font-weight:800; }
   .place.now .hole{ --bd:#a9d3bf; --bg:var(--live-soft); }
