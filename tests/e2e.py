@@ -187,8 +187,14 @@ async def main():
         check(await first.query_selector('#tour') is None and await first.is_visible('#b-next'), 'skipped: the board is ready to play')
         check('Atelier' in await first.inner_text('#chainband .n.me') and await first.query_selector('.unit.maker .uline') is not None,
               'the chain at the top of the page shows the player\'s link; the maker\'s square holds its production line')
-        check(await P[f'{A}-4'].query_selector('.unit.shop .uline') is not None and await P[f'{A}-2'].query_selector('.mecard') is not None,
-              'the shop\'s square holds its counter; a middle link sits between its supplier and its customer')
+        shop = P[f'{A}-4']
+        check(await shop.query_selector('.unit.shop .counter [data-track="ship"]') is not None and await shop.query_selector('[data-track="oin"]') is None
+              and await P[f'{A}-2'].query_selector('.mecard') is not None,
+              'the shop reads in one line: its stock, what it sells; a middle link sits between its supplier and its customer')
+        check((await shop.inner_text('.end.clients .ask .q')).strip() == '?', 'the clients stand at the end of the board; what they ask for is hidden at step 1')
+        await shop.click('#b-next'); await shop.wait_for_timeout(250)
+        check((await shop.inner_text('.end.clients .ask .q')).strip() == '4' and 'bags this week' in await shop.inner_text('.end.clients .ask'),
+              'step 2: the clients ask for 4 bags this week')
         await P[f'{A}-1'].screenshot(path=str(OUT / '3-board-week1.png'))
 
         print('\n— week 1 before the start, then the chain clock')

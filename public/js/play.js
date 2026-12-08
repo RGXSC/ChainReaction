@@ -47,6 +47,7 @@ let saveState = 'ok', failingSince = 0, saveReason = '';
 function show(id){
   ['login', 'solo', 'brief', 'game', 'end'].forEach((s) => $('screen-' + s).classList.toggle('hidden', s !== id));
   $('chainband').classList.toggle('hidden', !(id === 'brief' || id === 'game') || !G.params);
+  bandCenter();
 }
 function toast(msg){
   document.querySelectorAll('.toast').forEach((x) => x.remove());
@@ -123,8 +124,16 @@ function band(){
   }
   h += '<span class="n cust">' + icon('customers', 15) + esc(p.customer) + '</span>';
   const host = $('band-chain');
-  if(host.dataset.h !== h){ host.dataset.h = h; host.innerHTML = h; }
+  if(host.dataset.h !== h){ host.dataset.h = h; host.innerHTML = h; requestAnimationFrame(bandCenter); }
 }
+/* on a narrow screen the band scrolls sideways: the player's own link stays in view */
+function bandCenter(){
+  const inner = document.querySelector('#chainband .inner'), me = inner && inner.querySelector('.n.me');
+  if(!me || !inner.clientWidth || inner.scrollWidth <= inner.clientWidth) return;
+  const a = inner.getBoundingClientRect(), b = me.getBoundingClientRect();
+  inner.scrollLeft += (b.left + b.width / 2) - (a.left + a.width / 2);
+}
+window.addEventListener('resize', bandCenter);
 function rulesHTML(){
   const p = P_(), k = G.link, u = p.unit, u1 = p.unit1;
   const card = (ic, title, body, hot) => '<div class="rule' + (hot ? ' hot' : '') + '"><div class="ic">' + icon(ic, 24)
@@ -495,29 +504,27 @@ function renderLanes(v, step){
   inPlaces.push(place('now', step <= 1 ? piece(v.recv, 'now pulse', maker ? 'box' : 'truck', 'Arriving this week', kg(0)) : '', 'now'));
   const bl = lane(maker ? 'In production' : 'Goods on their way to you', '▶', inPlaces, '', 'in');
 
-  /* orders travelling from my customer (hidden until they arrive) - at the
-     shop, the clients */
+  /* orders travelling from my customer (hidden until they arrive). The shop
+     has no such row: its clients stand at the end of the board (asks) */
   const inPl = [];
-  if(last){
-    inPl.push(place('now', step <= 2 ? piece(step === 2 ? v.inc : null, 'now env' + (step === 2 ? ' pulse' : ' hidden-q'), 'customers', 'This week\'s clients', 'c' + w) : '', 'now'));
-  }else{
+  if(!last){
     const lagO = p.info[k + 1];
     inPl.push(place('now', step <= 2 ? piece(step === 2 ? v.inc : null, 'now env' + (step === 2 ? ' pulse' : ' hidden-q'), 'envelope', 'The order arriving this week', 'e' + (w - lagO)) : '', 'now'));
     for(let d = 1; d <= v.ordersIn; d++) inPl.push(place(inW(d), piece(null, 'env hidden-q', 'envelope', 'An order on its way: you will see it when it arrives', 'e' + (w + d - lagO))));
   }
-  const tr = lane(last ? p.customer + ' at the counter' : 'Orders on their way to you', '◀', inPl, '', 'oin');
+  const tr = last ? '' : lane('Orders on their way to you', '◀', inPl, '', 'oin');
 
   /* goods I sent, travelling to my customer - at the shop, what is sold */
   const outPl = [];
   if(last){
-    outPl.push(place('this week', step >= 3 ? piece(v.sent, 'fresh', p.product, 'Sold this week', 'x' + w) : ''));
+    outPl.push(place('to the ' + esc(p.customer.toLowerCase()), step >= 3 ? piece(v.sent, 'fresh', p.product, 'Sold this week', 'x' + w) : ''));
   }else{
     for(let d = p.ship[k + 1]; d >= 1; d--){
       const g = at(v.goodsOut, d), thisWeek = d === p.ship[k + 1];
       outPl.push(place(inW(d), g && !(thisWeek && step < 3) ? piece(g.qty, thisWeek ? 'fresh' : '', 'truck', thisWeek ? 'Shipped this week' : 'On its way', 's' + (w + d - p.ship[k + 1])) : ''));
     }
   }
-  const br = lane(last ? 'Sold' : 'Your shipments, on their way', '▶', outPl, '', 'ship');
+  const br = lane(last ? 'Sold this week' : 'Your shipments, on their way', '▶', outPl, '', 'ship');
 
   /* my stock */
   const stockShown = step <= 1 ? v.stockBefore : step === 2 ? v.stockBefore + v.recv : v.stock;
@@ -547,17 +554,24 @@ function renderLanes(v, step){
       + '<div class="stockcol" data-me>' + stock + '</div></div>'
       + cell(4, 1, tr) + cell(4, 2, br) + end('right', linkIcon(k + 1, 30), linkName(k + 1), 'your customer');
   }else if(last){
-    /* the shop's square holds its counter: the same U, mirrored */
+    /* the shop reads in one line, from left to right: its stock, what it
+       sells this week, its clients - who stand at the end of the board with
+       what they ask for this week (hidden until step 2) */
+    const known = step >= 2;
+    const asks = '<div class="ask' + (known ? ' known' : '') + (step === 2 ? ' now pulse' : '') + '" data-key="c' + w + (known ? 'r' : 'h') + '">'
+      + '<span class="k">ask for</span><span class="q">' + (known ? fmt(v.inc) : '?') + '</span>'
+      + '<span class="u">' + (known ? esc(unitN(v.inc)) + ' ' : '') + 'this week</span></div>';
     h = end('left', linkIcon(k - 1, 30), linkName(k - 1), 'your supplier') + cell(2, 1, tl) + cell(2, 2, bl)
       + '<div class="unit shop">' + who('your counter')
       + '<div class="stockcol" data-me>' + stock + '</div>'
-      + '<div class="uline r" data-tour="line"><span class="knot" title="' + esc(p.customer) + '">' + icon('customers', 24) + '</span>' + tr
-      + '<div class="bend">' + esc(p.customer.toLowerCase()) + ' ↑</div>' + br + '</div></div>';
+      + '<div class="counter">' + br + '</div></div>'
+      + '<div class="end right clients" style="grid-column:5;">' + icon('customers', 30) + '<span>' + esc(p.customer) + '</span><small>your customers</small>' + asks + '</div>';
   }else{
     h = end('left', linkIcon(k - 1, 30), linkName(k - 1), 'your supplier') + cell(2, 1, tl) + cell(2, 2, bl)
       + '<div class="mecard" data-me style="grid-column:3;">' + who('') + stock + '</div>'
       + cell(4, 1, tr) + cell(4, 2, br) + end('right', linkIcon(k + 1, 30), linkName(k + 1), 'your customer');
   }
+  lanes.classList.toggle('shop', last);
   lanes.innerHTML = h;
   fitBend();
 }
@@ -603,7 +617,7 @@ function boardMove(before){
   if(!((before.week === w && st >= before.step) || before.week + 1 === w)) return;
   const host = $('lanes');
   const rect = (sel) => { const el = host.querySelector(sel); return el ? el.getBoundingClientRect() : null; };
-  const me = rect('[data-me]'), left = rect('.end.left') || rect('.uline.l .knot'), right = rect('.end.right') || rect('.uline.r .knot');
+  const me = rect('[data-me]'), left = rect('.end.left') || rect('.uline.l .knot'), right = rect('.end.right');
   const mid = (r) => ({ x:r.left + r.width / 2, y:r.top + r.height / 2 });
   const ease = 'cubic-bezier(.3,.75,.25,1)';
   const now = {};
@@ -680,7 +694,8 @@ function tourSteps(){
   T.push({ t:['[data-me]'], h:'Your stock', p:'What you hold, and what you owe. Each ' + p.unit1 + ' in stock costs ' + cur(p.hold[k]) + ' a week; each ' + p.unit1 + ' '
     + (p.lostSales && last ? 'you cannot sell costs ' + cur(p.back[k]) + '.' : 'owed costs ' + cur(p.back[k]) + ' a week.') });
   if(last){
-    T.push({ t:['[data-tour="line"]'], h:'Your counter', p:'The ' + p.customer.toLowerCase() + ' come in on the top row: you see what they ask for each week. What you sell leaves on the bottom row.' });
+    T.push({ t:['.unit.shop .counter', '.end.right'], h:'Your counter, your ' + p.customer.toLowerCase(), p:'The ' + p.customer.toLowerCase()
+      + ' are on the right. At step 2 you see how many ' + p.unit + ' they ask for this week; at step 3, what you sell leaves your stock for them.' });
   }else{
     T.push({ t:['[data-track="oin"]'], h:'Orders on their way to you', p:'The orders of the ' + customerName(k) + ' take ' + wk(p.info[k + 1]) + ' to reach you. You see an order only when it arrives.' });
     T.push({ t:['[data-track="ship"]'], h:'Your shipments', p:'What you ship takes ' + wk(p.ship[k + 1]) + ' to reach the ' + customerName(k) + '.' });
