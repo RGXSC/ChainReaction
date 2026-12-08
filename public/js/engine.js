@@ -56,8 +56,9 @@ export const LINKS = 4;
    of a unit:
      stock     0.5 % of the price a week (about 26 % a year), rounded (niceCost)
      shortage  twice the stock cost (a unit owed, per week)
-   As in the classic game, every link carries a backlog (no lost sale) and
-   the customers buy 4 a week, then 8 from week 5.
+   As in the classic game, every link carries a backlog (no lost sale).
+   Customers buy 4 a week; by default (a pulse) 8 a week from week 3 to
+   week 6, then 4 again.
    --------------------------------------------------------------------------- */
 export const STOCK_PCT = 0.5;           /* % of the price, per unit in stock and per week */
 export const SHORT_FACTOR = 2;          /* a unit owed costs twice a unit in stock */
@@ -76,7 +77,7 @@ export function costsFromPrice(price){
 }
 const BASE = {
   info: [2, 2, 2, 2], ship: [2, 2, 2, 2], lostSales: false,
-  stock0: [12, 12, 12, 12], flow0: 4, demand: { kind: 'step', base: 4, to: 8, at: 5 }, currency: '€'
+  stock0: [12, 12, 12, 12], flow0: 4, demand: { kind: 'pulse', base: 4, peak: 8, at: 3, len: 4 }, currency: '€'
 };
 function preset(label, tagline, p){
   const c = costsFromPrice(p.price);
@@ -88,42 +89,43 @@ export const PRODUCTS = {
     names: ['Atelier', 'Central warehouse', 'Regional hub', 'Boutique'], short: ['Atelier', 'Central', 'Hub', 'Boutique'],
     customer: 'Clients', unit: 'bags', unit1: 'bag', unitNote: 'a handbag',
     price: 2000,
-    story: 'A celebrity is seen with the bag: from one week to the next, the boutique sells twice as many.'
+    story: 'A celebrity is seen with the bag: from week 3 the boutique sells twice as many, for four weeks, then sales go back to normal.'
   }),
   champagne: preset('Champagne', 'A cuvée, from the cellars to the wine shop', {
     names: ['Cellars', 'Maison warehouse', 'Importer', 'Wine shop'], short: ['Cellars', 'Maison', 'Importer', 'Shop'],
     customer: 'Consumers', unit: 'cases', unit1: 'case', unitNote: 'a case of 6 bottles',
     price: 300,
-    story: 'A famous critic praises the cuvée: from one week to the next, the shop sells twice as many cases.'
+    story: 'A famous critic praises the cuvée: from week 3 the shop sells twice as many cases, for four weeks, then sales go back to normal.'
   }),
   perfume: preset('Perfume', 'A fragrance, from the plant to the beauty store', {
     names: ['Plant', 'Central DC', 'Distributor', 'Beauty store'], short: ['Plant', 'Central', 'Distributor', 'Store'],
     customer: 'Shoppers', unit: 'cartons', unit1: 'carton', unitNote: 'a carton of 6 bottles',
     price: 600,
-    story: 'A new face in the campaign: from one week to the next, the store sells twice as many.'
+    story: 'A new face in the campaign: from week 3 the store sells twice as many, for four weeks, then sales go back to normal.'
   }),
   watches: preset('Watches', 'A watch, from the manufacture to the boutique', {
     names: ['Manufacture', 'Central warehouse', 'Regional hub', 'Boutique'], short: ['Manufacture', 'Central', 'Hub', 'Boutique'],
     customer: 'Clients', unit: 'watches', unit1: 'watch', unitNote: 'a watch',
     price: 8000,
-    story: 'A new ambassador wears it: from one week to the next, the boutique sells twice as many.'
+    story: 'A new ambassador wears it: from week 3 the boutique sells twice as many, for four weeks, then sales go back to normal.'
   }),
   jewelry: preset('Jewelry', 'A jewel, from the atelier to the boutique', {
     names: ['Atelier', 'Central warehouse', 'Regional hub', 'Boutique'], short: ['Atelier', 'Central', 'Hub', 'Boutique'],
     customer: 'Clients', unit: 'pieces', unit1: 'piece', unitNote: 'a jewel',
     price: 10000,
-    story: 'An actress wears it on the red carpet: from one week to the next, the boutique sells twice as many.'
+    story: 'An actress wears it on the red carpet: from week 3 the boutique sells twice as many, for four weeks, then sales go back to normal.'
   }),
   classic: preset('Classic beer game', 'The original: beer, from the brewery to the retailer', {
     names: ['Brewery', 'Distributor', 'Wholesaler', 'Retailer'], short: ['Brewery', 'Distributor', 'Wholesaler', 'Retailer'],
     customer: 'Consumers', unit: 'cases', unit1: 'case', unitNote: '', currency: 'pts',
     price: 100,
-    story: 'Customers buy 4 cases a week, then 8.'
+    story: 'Customers buy 4 cases a week, 8 from week 3 to week 6, then 4 again.'
   })
 };
 export const PRODUCT_KEYS = ['bag', 'champagne', 'perfume', 'watches', 'jewelry', 'classic'];
 
 export const DEMAND_KINDS = {
+  pulse:  'Pulse — up for a few weeks, then back to normal',
   step:   'Step — one change, for good',
   season: 'Season — a peak, then back',
   launch: 'Launch — a rush, then a new level',
@@ -191,12 +193,13 @@ presetParams.inner = (key) => clone((PRODUCTS[key] || PRODUCTS.bag).params);
 
 function normDemand(d, flow0){
   d = d || {};
-  const kind = DEMAND_KINDS[d.kind] ? d.kind : 'step';
+  const kind = DEMAND_KINDS[d.kind] ? d.kind : 'pulse';
   const b = int(d.base, 0, 999, flow0);
-  if(kind === 'step') return { kind, base:b, to:int(d.to, 0, 999, b * 2), at:int(d.at, 1, 200, 5) };
-  if(kind === 'season') return { kind, base:b, peak:int(d.peak, 0, 999, b * 2), start:int(d.start, 1, 200, 9),
+  if(kind === 'pulse') return { kind, base:b, peak:int(d.peak, 0, 999, b * 2), at:int(d.at, 1, 200, 3), len:int(d.len, 1, 52, 4) };
+  if(kind === 'step') return { kind, base:b, to:int(d.to, 0, 999, b * 2), at:int(d.at, 1, 200, 3) };
+  if(kind === 'season') return { kind, base:b, peak:int(d.peak, 0, 999, b * 2), start:int(d.start, 1, 200, 3),
     rise:int(d.rise, 0, 52, 3), len:int(d.len, 0, 52, 4), fall:int(d.fall, 0, 52, 2) };
-  if(kind === 'launch') return { kind, base:b, peak:int(d.peak, 0, 999, b * 3), at:int(d.at, 1, 200, 5),
+  if(kind === 'launch') return { kind, base:b, peak:int(d.peak, 0, 999, b * 3), at:int(d.at, 1, 200, 3),
     len:int(d.len, 1, 52, 4), to:int(d.to, 0, 999, b * 2) };
   const vals = (Array.isArray(d.values) ? d.values : String(d.values || '').split(/[\s,;]+/))
     .map((v) => int(v, 0, 999, NaN)).filter((v) => isFinite(v)).slice(0, 200);
@@ -211,6 +214,7 @@ export function demandSeries(d, weeks){
   return out;
 }
 export function demandAt(d, w){
+  if(d.kind === 'pulse') return w >= d.at && w < d.at + d.len ? d.peak : d.base;
   if(d.kind === 'step') return w >= d.at ? d.to : d.base;
   if(d.kind === 'season'){
     const s = d.start, top = s + d.rise, end = top + d.len, back = end + d.fall;
@@ -453,13 +457,15 @@ export function replay(p, weeks, seed, kind, extra){
 }
 
 /* the total cost of a sim in the currency of its parameters */
-/* exact: no k / M (a price) */
+/* exact: no k / M (a price). Spaces are no-break spaces: "2 000 €" never
+   breaks across two lines. */
 export function money(v, p, exact){
   const c = (p && p.currency) || '';
-  const a = Math.abs(v);
-  const s = !exact && a >= 1e6 ? (v / 1e6).toFixed(2).replace(/\.?0+$/, '').replace('.', ',') + ' M'
-          : !exact && a >= 1e4 ? Math.round(v / 1e3) + ' k'
+  const a = Math.abs(v), NB = '\u00a0';
+  const s = !exact && a >= 1e6 ? (v / 1e6).toFixed(2).replace(/\.?0+$/, '').replace('.', ',') + NB + 'M'
+          : !exact && a >= 1e4 ? Math.round(v / 1e3) + NB + 'k'
           : a < 100 && Math.round(v) !== v ? (Math.round(v * 10) / 10).toLocaleString('fr-FR', { maximumFractionDigits:1 })   /* 0,5 · 1,5 */
-          : Math.round(v).toLocaleString('fr-FR').replace(/ | /g, ' ');
-  return c ? s + (/^[A-Za-z]/.test(c) ? ' ' + c : (/ [kM]$/.test(s) ? '' : ' ') + c) : s;
+          : Math.round(v).toLocaleString('fr-FR').replace(/[\u202f\u00a0 ]/g, NB);
+  return c ? s + (/^[A-Za-z]/.test(c) ? NB + c : (/\s[kM]$/.test(s) ? '' : NB) + c) : s;
 }
+

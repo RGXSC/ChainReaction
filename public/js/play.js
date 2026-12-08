@@ -46,6 +46,7 @@ let saveState = 'ok', failingSince = 0, saveReason = '';
 /* ------------------------------------------------------------------ utils */
 function show(id){
   ['login', 'solo', 'brief', 'game', 'end'].forEach((s) => $('screen-' + s).classList.toggle('hidden', s !== id));
+  $('chainband').classList.toggle('hidden', !(id === 'brief' || id === 'game') || !G.params);
 }
 function toast(msg){
   document.querySelectorAll('.toast').forEach((x) => x.remove());
@@ -101,6 +102,7 @@ function roomList(){
 /* ---------------------------------------------------------------- route */
 function render(){
   if(!G.params || !G.sim) return;
+  band();
   if(!G.briefed){ show('brief'); renderBrief(); return; }
   const sw = seatWeek(G.sim, G.link);
   if(sw.done){ stopFast(); show('end'); renderEnd(); return; }
@@ -109,20 +111,19 @@ function render(){
 }
 
 /* ============================================================ briefing */
-function chainMap(host, opts){
-  opts = opts || {};
+/* the chain, in the band at the very top of the page: the player's own
+   link stands out */
+function band(){
   const p = P_();
   let h = '';
   for(let k = 0; k < LINKS; k++){
-    const bot = G.mode === 'online' && G.bots[k] && k !== G.link;
-    const tag = k === G.link ? '<span class="tag">you</span>' : bot ? '<span class="tag bot">computer</span>' : '<span class="tag" style="visibility:hidden">·</span>';
-    h += '<div class="node' + (k === G.link ? ' me' : '') + '"><div class="ic">' + linkIcon(k, 22) + '</div>'
-      + '<span class="nm" title="' + esc(p.names[k]) + '">' + esc(p.names[k]) + '</span>' + tag + '</div>'
-      + '<div class="arrow">→</div>';
+    const me = k === G.link, bot = G.mode === 'online' && G.bots[k] && !me;
+    h += '<span class="n' + (me ? ' me' : '') + (bot ? ' bot' : '') + '">' + linkIcon(k, me ? 18 : 15) + esc(p.names[k])
+      + (me ? '<small>you</small>' : bot ? '<small>computer</small>' : '') + '</span><span class="a">→</span>';
   }
-  h += '<div class="node cust"><div class="ic">' + icon('customers', 22) + '</div><span class="nm">' + esc(p.customer)
-    + '</span><span class="tag" style="visibility:hidden">·</span></div>';
-  host.innerHTML = h;
+  h += '<span class="n cust">' + icon('customers', 15) + esc(p.customer) + '</span>';
+  const host = $('band-chain');
+  if(host.dataset.h !== h){ host.dataset.h = h; host.innerHTML = h; }
 }
 function rulesHTML(){
   const p = P_(), k = G.link, u = p.unit, u1 = p.unit1;
@@ -167,7 +168,6 @@ function renderBrief(){
   $('brief-where').textContent = G.mode === 'solo' ? '— practice' : '— ' + (G.match && G.match.name || '');
   $('brief-title').textContent = 'You run the ' + linkName(G.link);
   $('brief-sub').textContent = p.label + (G.mode === 'online' ? ' · chain ' + ((G.chain && G.chain.name) || G.chainId) : ' · the computer plays the three other links');
-  chainMap($('brief-map'));
   $('brief-rules').innerHTML = rulesHTML();
   $('brief-name-card').classList.toggle('hidden', G.mode !== 'online');
   if(G.mode === 'online' && document.activeElement !== $('in-name')) $('in-name').value = G.name || '';
@@ -195,6 +195,7 @@ $('btn-board').onclick = async () => {
 /* =============================================================== game */
 function renderGame(sw){
   const p = P_();
+  const before = boardShot();
   const spectator = G.mode === 'online' && G.bots[G.link];
   const chainReady = !sw.waiting;
   let playing = false, reason = null;
@@ -219,6 +220,7 @@ function renderGame(sw){
     saveStep();
   }
   const step = playing ? G.step : 5;               /* 5 = the week is over */
+  G.shown = shownWeek; G.shownStep = step;
   const v = view(G.sim, G.link, shownWeek);
   if(!playing){
     /* the order placed this week sits in the pipe already */
@@ -239,6 +241,7 @@ function renderGame(sw){
   setKpi('k-back', lost ? (step >= 3 ? v.lost : 0) : backShown, true);
   $('k-cost').textContent = step >= 3 ? cur(v.cost) : '—';
   $('k-total').textContent = cur(step >= 3 ? v.total : v.total - v.cost);
+  document.querySelector('#g-steps .step[data-s="3"] span:last-child').textContent = G.link === LINKS - 1 ? 'Sell' : 'Ship';
   document.querySelectorAll('#g-steps .step').forEach((el) => {
     const s = Number(el.dataset.s);
     el.classList.toggle('active', playing && s === step);
@@ -248,10 +251,17 @@ function renderGame(sw){
 
   renderAction(sw, v, step, reason);
   renderLedger(v, step, shownWeek);
-  chainMap($('g-map'));
   renderLanes(v, step);
+  boardMove(before);
   renderHistory(shownWeek, step);
-  if(playing && G.fast && step <= 3) runFast();
+  if(playing && G.fast && step <= 3 && !tourOn) runFast();
+  /* a first visit to the board: show the player around */
+  if(!tourAsked){
+    tourAsked = true;
+    let seen = false;
+    try{ seen = !!localStorage.getItem(TOUR); localStorage.setItem(TOUR, '1'); }catch(e){}
+    if(!seen) setTimeout(startTour, 500);
+  }
 }
 function setKpi(id, v, badIfPositive){
   const el = $(id); el.textContent = fmt(v);
@@ -266,31 +276,30 @@ function roomOpen(w){
 
 /* --------------------------------------------------------- the action */
 function renderAction(sw, v, step, reason){
-  const a = $('action'), p = P_(), k = G.link;
+  const a = $('act'), p = P_(), k = G.link, shop = k === LINKS - 1;
   const u = (n) => '<b>' + fmt(n) + ' ' + esc(unitN(n)) + '</b>';
   if(reason){
-    a.innerHTML = waitingHTML(sw, reason);
+    a.innerHTML = '<div class="a-txt wide">' + waitingHTML(sw, reason) + '</div>';
     return;
   }
-  const pill = '<span class="pill">Week ' + v.week + ' · step ' + step + ' of 4</span>';
   if(step === 1){
     const text = k === 0
       ? (v.recv ? 'Production finishes ' + u(v.recv) + '.' : 'No production finishes this week.')
       : (v.recv ? 'The truck from the ' + esc(supplierName(k)) + ' arrives with ' + u(v.recv) + '.'
                 : 'Nothing arrives this week: the ' + esc(supplierName(k)) + ' sent nothing ' + wk(p.ship[k]) + ' ago.');
-    a.innerHTML = pill + '<h2>Goods in</h2><p>' + text + '</p>'
+    a.innerHTML = '<div class="a-txt"><p>' + text + '</p></div>'
       + '<div class="eq"><b>' + fmt(v.stockBefore) + '</b><span class="op">in stock +</span><b>' + fmt(v.recv) + '</b><span class="op">=</span><b>'
       + fmt(v.stockBefore + v.recv) + '</b></div>'
-      + '<div class="actions"><button class="btn-go btn-xl" id="b-next" type="button">' + (v.recv ? 'Unload the goods' : 'Next') + '</button></div>';
+      + '<div class="actions"><button class="btn-go btn-xl" id="b-next" type="button">' + (v.recv ? (k === 0 ? 'Put them in stock' : 'Unload the goods') : 'Next') + '</button></div>';
   }else if(step === 2){
     const text = k === LINKS - 1
       ? esc(p.customer) + ' ask for ' + u(v.inc) + ' this week.'
       : 'The order from the ' + esc(customerName(k)) + ' arrives: ' + u(v.inc) + '.';
     const owed = v.backBefore ? ' You still owe ' + u(v.backBefore) + ' from before.' : '';
-    a.innerHTML = pill + '<h2>Order in</h2><p>' + text + owed + '</p>'
+    a.innerHTML = '<div class="a-txt"><p>' + text + owed + '</p></div>'
       + '<div class="eq">' + (v.backBefore ? '<b>' + fmt(v.backBefore) + '</b><span class="op">owed +</span>' : '')
-      + '<b>' + fmt(v.inc) + '</b><span class="op">ordered =</span><b>' + fmt(v.due) + '</b><span class="op">to ship</span></div>'
-      + '<div class="actions"><button class="btn-go btn-xl" id="b-next" type="button">Ship</button></div>';
+      + '<b>' + fmt(v.inc) + '</b><span class="op">' + (shop ? 'asked' : 'ordered') + ' =</span><b>' + fmt(v.due) + '</b><span class="op">to ' + (shop ? 'serve' : 'ship') + '</span></div>'
+      + '<div class="actions"><button class="btn-go btn-xl" id="b-next" type="button">' + (shop ? 'Serve the clients' : 'Ship') + '</button></div>';
   }else if(step === 3){
     const lost = p.lostSales && k === LINKS - 1;
     let text;
@@ -299,7 +308,7 @@ function renderAction(sw, v, step, reason){
     else if(lost) text = 'You have only ' + u(v.sent) + ': <b>' + fmt(v.lost) + ' ' + esc(unitN(v.lost)) + ' not sold</b> — those clients leave empty-handed.';
     else text = 'You have only ' + u(v.sent) + ' to ship: <b>' + fmt(v.back) + ' stay owed</b> to the ' + esc(customerName(k)) + '.';
     const short = lost ? v.lost : v.back;
-    a.innerHTML = pill + '<h2>Ship</h2><p>' + text + '</p>'
+    a.innerHTML = '<div class="a-txt"><p>' + text + '</p></div>'
       + '<div class="eq cost"><div class="l1"><span>Cost of the week</span><b>' + esc(cur(v.cost)) + '</b></div>'
       + '<div class="l2">' + fmt(v.stock) + ' in stock × ' + esc(cur(p.hold[k])) + ' + <span' + (short ? ' style="color:var(--warn);font-weight:700"' : '') + '>'
       + fmt(short) + ' ' + (lost ? 'lost' : 'owed') + '</span> × ' + esc(cur(p.back[k])) + '</div></div>'
@@ -310,11 +319,11 @@ function renderAction(sw, v, step, reason){
         + wk(p.ship[0]) + '.'
       : 'How many ' + esc(p.unit) + ' do you order from the ' + esc(supplierName(k)) + '? Your order reaches them in ' + wk(p.info[k])
         + '; the goods take ' + wk(p.ship[k]) + ' more.';
-    a.innerHTML = pill + '<h2>Your order</h2><p>' + q + '</p>'
-      + '<div class="orderrow"><button type="button" id="b-minus" aria-label="One less">−</button>'
+    a.innerHTML = '<div class="a-txt"><p>' + q + '</p></div>'
+      + '<div><div class="orderrow"><button type="button" id="b-minus" aria-label="One less">−</button>'
       + '<input type="number" id="in-order" min="0" max="999" step="1" inputmode="numeric" placeholder="?" aria-label="Your order">'
       + '<button type="button" id="b-plus" aria-label="One more">+</button></div>'
-      + '<p id="order-err" class="err hidden" style="margin:-4px 0 10px;"></p>'
+      + '<p id="order-err" class="err hidden"></p></div>'
       + '<div class="actions"><button class="btn-primary btn-xl" id="b-order" type="button">Place the order</button></div>';
     const inp = $('in-order');
     const nudge = (d) => { const n = Math.max(0, Math.min(999, (Math.floor(Number(inp.value)) || 0) + d)); inp.value = n; inp.focus(); };
@@ -416,7 +425,7 @@ $('g-fast').addEventListener('change', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if(e.key !== 'Enter' || $('screen-game').classList.contains('hidden')) return;
-  if(document.querySelector('.modal-back')) return;
+  if(document.querySelector('.modal-back') || tourOn) return;
   const t = e.target;
   if(t && (t.tagName === 'INPUT' || t.tagName === 'BUTTON' || t.tagName === 'SUMMARY')) return;
   const nx = $('b-next'); if(nx){ e.preventDefault(); nx.click(); }
@@ -442,94 +451,304 @@ function renderLedger(v, step, week){
 }
 
 /* ---------------------------------------------------------- the board */
-function slot(q, t, cls, ic, title){
-  return '<div class="slot ' + (cls || '') + (q === 0 ? ' zero' : '') + '" title="' + esc(title || '') + '">' + icon(ic, 18)
-    + '<span class="q">' + (q == null ? '?' : fmt(q)) + '</span><span class="t">' + t + '</span></div>';
+/* Every piece on the board has a key - what it is and the week it set off -
+   so that from one picture to the next the page knows which piece moved
+   where, and can show it moving (boardMove). */
+function piece(q, cls, ic, title, key){
+  return '<div class="slot ' + (cls || '') + (q === 0 ? ' zero' : '') + '" data-key="' + key + '" title="' + esc(title || '') + '">'
+    + icon(ic, 22) + '<span class="q">' + (q == null ? '?' : fmt(q)) + '</span></div>';
 }
+/* a place of a row: its caption (when the piece on it arrives), and the piece if there is one */
+const place = (t, html, cls) => '<div class="place' + (cls ? ' ' + cls : '') + '">' + (html || '<div class="hole"></div>') + '<span class="t">' + t + '</span></div>';
 let compact = false;                       /* long pipes: '3 wk' rather than 'in 3 wk' */
 const inW = (d) => d === 0 ? 'now' : (compact ? '' : 'in ') + d + ' wk';
 function renderLanes(v, step){
-  const p = P_(), k = G.link, last = k === LINKS - 1;
+  const p = P_(), k = G.link, last = k === LINKS - 1, maker = k === 0, w = v.week;
   compact = Math.max(p.ship[k], p.info[k], k < LINKS - 1 ? Math.max(p.ship[k + 1], p.info[k + 1]) : 0) > 4;
   const lanes = $('lanes');
-  /* left end: the supplier (or production) */
-  const leftEnd = '<div class="end" style="grid-column:1;">' + (k === 0 ? icon('production', 28) : linkIcon(k - 1, 28))
-    + '<span>' + esc(k === 0 ? 'Production' : linkName(k - 1)) + '</span><small>' + (k === 0 ? 'your line' : 'your supplier') + '</small></div>';
-  const rightEnd = '<div class="end" style="grid-column:5;">' + (last ? icon('customers', 28) : linkIcon(k + 1, 28))
-    + '<span>' + esc(last ? p.customer : linkName(k + 1)) + '</span><small>' + (last ? 'they buy from you' : 'your customer') + '</small></div>';
-
-  /* top left: my orders travelling to the supplier (or production planned) */
-  let tl = '';
-  const outList = k === 0 ? v.planned : v.ordersOut;
   const mineNow = step >= 5 && v.order !== undefined;
-  const outSlots = outList.slice().sort((a, b) => a.in - b.in)
-    .map((o) => slot(o.qty, k === 0 ? 'starts ' + inW(o.in) : inW(o.in), 'mine', 'slip', 'You ordered it'));
-  if(mineNow){
-    const lagIn = k === 0 ? p.info[0] : p.info[k];
-    if(k !== 0 || p.info[0] > 0) outSlots.push(slot(v.order, k === 0 ? 'starts ' + inW(lagIn) : inW(lagIn), 'mine fresh', 'slip', 'Your order of this week'));
+  const at = (list, d) => list.find((x) => x.in === d);
+
+  /* my orders travelling to the supplier (they move to the left) - at the
+     maker, production planned */
+  const ko = (t) => (maker ? 'm' : 'o') + t;
+  const outPlaces = [];
+  for(let d = 1; d <= p.info[k]; d++){
+    const o = at(maker ? v.planned : v.ordersOut, d);
+    const html = o ? piece(o.qty, 'mine', 'slip', 'You ordered it', ko(w + d - p.info[k]))
+      : (d === p.info[k] && mineNow ? piece(v.order, 'mine fresh', 'slip', 'Your order of this week', ko(w)) : '');
+    outPlaces.push(place(maker ? 'starts ' + inW(d) : inW(d), html));
   }
-  tl = lane(k === 0 ? 'Production planned' : 'Your orders, on their way', '◀', outSlots,
-    k === 0 ? (p.info[0] ? 'nothing planned' : 'production starts the week you order')
-      : (p.info[k] === 1 && !mineNow ? 'none: an order reaches the ' + supplierName(k) + ' the next week' : 'none'));
+  const tl = lane(maker ? 'Planned' : 'Your orders, on their way', '◀', outPlaces, 'production starts the week you order', 'oout');
 
-  /* bottom left: goods travelling to me (or in production) */
-  const inSlots = [];
-  if(step <= 1) inSlots.push({ html:slot(v.recv, 'now', 'now pulse', k === 0 ? 'box' : 'truck', 'Arriving this week'), d:0 });
-  v.goodsIn.forEach((g) => inSlots.push({ html:slot(g.qty, inW(g.in), '', k === 0 ? 'box' : 'truck', k === 0 ? 'Ready in ' + wk(g.in) : 'Arrives in ' + wk(g.in)), d:g.in }));
-  if(mineNow && k === 0 && p.info[0] === 0) inSlots.push({ html:slot(v.order, inW(p.ship[0]), 'fresh', 'box', 'Your order of this week'), d:p.ship[0] });
-  inSlots.sort((a, b) => b.d - a.d);
-  const bl = lane(k === 0 ? 'In production' : 'Goods on their way to you', '▶', inSlots.map((x) => x.html), 'none');
+  /* goods travelling to me (they move to the right) - at the maker, the
+     production line */
+  const lagIn = maker ? p.info[0] + p.ship[0] : p.ship[k];          /* a piece due in d weeks set off at week w + d - lagIn */
+  const kg = (d) => (maker ? 'm' : 'g') + (w + d - lagIn);
+  const inPlaces = [];
+  for(let d = p.ship[k]; d >= 1; d--){
+    const g = at(v.goodsIn, d);
+    const html = g ? piece(g.qty, '', maker ? 'box' : 'truck', maker ? 'Ready in ' + wk(d) : 'Arrives in ' + wk(d), kg(d))
+      : (mineNow && maker && p.info[0] === 0 && d === p.ship[0] ? piece(v.order, 'fresh', 'box', 'Your order of this week', 'm' + w) : '');
+    inPlaces.push(place(inW(d), html));
+  }
+  inPlaces.push(place('now', step <= 1 ? piece(v.recv, 'now pulse', maker ? 'box' : 'truck', 'Arriving this week', kg(0)) : '', 'now'));
+  const bl = lane(maker ? 'In production' : 'Goods on their way to you', '▶', inPlaces, '', 'in');
 
-  /* top right: orders travelling from my customer (hidden) */
-  const trSlots = [];
+  /* orders travelling from my customer (hidden until they arrive) - at the
+     shop, the clients */
+  const inPl = [];
   if(last){
-    if(step <= 2) trSlots.push(slot(step === 2 ? v.inc : null, 'now', 'now env' + (step === 2 ? ' pulse' : ' hidden-q'), 'customers', 'This week\'s clients'));
+    inPl.push(place('now', step <= 2 ? piece(step === 2 ? v.inc : null, 'now env' + (step === 2 ? ' pulse' : ' hidden-q'), 'customers', 'This week\'s clients', 'c' + w) : '', 'now'));
   }else{
-    if(step <= 2) trSlots.push(slot(step === 2 ? v.inc : null, 'now', 'now env' + (step === 2 ? ' pulse' : ' hidden-q'), 'envelope', 'The order arriving this week'));
-    for(let d = 1; d <= v.ordersIn; d++) trSlots.push(slot(null, inW(d), 'env hidden-q', 'envelope', 'An order on its way: you will see it when it arrives'));
+    const lagO = p.info[k + 1];
+    inPl.push(place('now', step <= 2 ? piece(step === 2 ? v.inc : null, 'now env' + (step === 2 ? ' pulse' : ' hidden-q'), 'envelope', 'The order arriving this week', 'e' + (w - lagO)) : '', 'now'));
+    for(let d = 1; d <= v.ordersIn; d++) inPl.push(place(inW(d), piece(null, 'env hidden-q', 'envelope', 'An order on its way: you will see it when it arrives', 'e' + (w + d - lagO))));
   }
-  const tr = lane(last ? 'Clients at the counter' : 'Orders on their way to you', '◀', trSlots,
-    last ? (step <= 2 ? '' : 'served') : (step <= 2 ? '' : 'none — your customer orders one week at a time'));
+  const tr = lane(last ? p.customer + ' at the counter' : 'Orders on their way to you', '◀', inPl, '', 'oin');
 
-  /* bottom right: goods I sent, travelling to my customer */
-  const brSlots = [];
+  /* goods I sent, travelling to my customer - at the shop, what is sold */
+  const outPl = [];
   if(last){
-    if(step >= 3) brSlots.push(slot(v.sent, 'sold', 'fresh', p.product, 'Sold this week'));
+    outPl.push(place('this week', step >= 3 ? piece(v.sent, 'fresh', p.product, 'Sold this week', 'x' + w) : ''));
   }else{
-    v.goodsOut.slice().sort((a, b) => b.in - a.in).forEach((g) => {
-      const thisWeek = g.in === p.ship[k + 1];
-      if(thisWeek && step < 3) return;
-      brSlots.push(slot(g.qty, inW(g.in), thisWeek ? 'fresh' : '', 'truck', thisWeek ? 'Shipped this week' : 'On its way'));
-    });
+    for(let d = p.ship[k + 1]; d >= 1; d--){
+      const g = at(v.goodsOut, d), thisWeek = d === p.ship[k + 1];
+      outPl.push(place(inW(d), g && !(thisWeek && step < 3) ? piece(g.qty, thisWeek ? 'fresh' : '', 'truck', thisWeek ? 'Shipped this week' : 'On its way', 's' + (w + d - p.ship[k + 1])) : ''));
+    }
   }
-  const br = lane(last ? 'Sold' : 'Your shipments, on their way', '▶', brSlots, last ? 'after shipping' : 'none');
+  const br = lane(last ? 'Sold' : 'Your shipments, on their way', '▶', outPl, '', 'ship');
 
-  /* me */
+  /* my stock */
   const stockShown = step <= 1 ? v.stockBefore : step === 2 ? v.stockBefore + v.recv : v.stock;
   const backShown = step <= 2 ? v.backBefore : v.back;
   const lost = p.lostSales && last;
   const max = Math.max(20, stockShown, p.stock0[k] * 2);
   const due = step === 2 ? v.due : null;
-  const me = '<div class="mecard" style="grid-column:3;">'
-    + '<div class="who">' + linkIcon(k, 22) + '<div><small>you</small>' + esc(linkName(k)) + '</div></div>'
-    + '<div class="stock"><span class="k">In stock</span><span class="v' + (stockShown === 0 ? ' zero' : '') + '">' + fmt(stockShown) + '</span></div>'
+  const who = (sub) => '<div class="who">' + linkIcon(k, 24) + '<div><small>you</small>' + esc(linkName(k)) + '</div>'
+    + (sub ? '<span class="sub">— ' + sub + '</span>' : '') + '</div>';
+  const stock = '<div class="stock"><span class="k">In stock</span><span class="v' + (stockShown === 0 ? ' zero' : '') + '" data-stock="' + stockShown + '">'
+    + fmt(stockShown) + '</span></div>'
     + '<div class="barwrap"><i style="width:' + Math.min(100, stockShown / max * 100) + '%"></i></div>'
-    + (lost ? '<div class="row"><span>Lost this week</span><b class="' + (step >= 3 && v.lost ? 'bad' : '') + '">' + (step >= 3 ? fmt(v.lost) : '—') + '</b></div>'
-            : '<div class="row"><span>Owed (backlog)</span><b class="' + (backShown ? 'bad' : '') + '">' + fmt(backShown) + '</b></div>')
-    + (due !== null && due > 0 ? '<div class="row"><span>To ship now</span><b>' + fmt(due) + '</b></div>' : '')
-    + '</div>';
+    + (lost ? '<div class="merow"><span>Lost this week</span><b class="' + (step >= 3 && v.lost ? 'bad' : '') + '">' + (step >= 3 ? fmt(v.lost) : '—') + '</b></div>'
+            : '<div class="merow"><span>Owed (backlog)</span><b class="' + (backShown ? 'bad' : '') + '">' + fmt(backShown) + '</b></div>')
+    + (due !== null && due > 0 ? '<div class="merow"><span>To ' + (last ? 'serve' : 'ship') + ' now</span><b>' + fmt(due) + '</b></div>' : '');
+  const end = (side, ic, name, note) => '<div class="end ' + side + '" style="grid-column:' + (side === 'left' ? 1 : 5) + ';">' + ic
+    + '<span>' + esc(name) + '</span><small>' + note + '</small></div>';
+  const cell = (col, row, html) => '<div style="grid-column:' + col + ';grid-row:' + row + ';">' + html + '</div>';
 
-  lanes.innerHTML = leftEnd
-    + '<div style="grid-column:2;grid-row:1;">' + tl + '</div>'
-    + '<div style="grid-column:2;grid-row:2;">' + bl + '</div>'
-    + me
-    + '<div style="grid-column:4;grid-row:1;">' + tr + '</div>'
-    + '<div style="grid-column:4;grid-row:2;">' + br + '</div>'
-    + rightEnd;
+  let h;
+  if(maker){
+    /* the maker's square holds its own production line: planning on the top
+       row, production coming back along the bottom row - a U on its side */
+    h = '<div class="unit maker">' + who('your production line')
+      + '<div class="uline l" data-tour="line"><span class="knot" title="Production starts">' + icon('production', 24) + '</span>' + tl
+      + '<div class="bend">↓ production starts</div>' + bl + '</div>'
+      + '<div class="stockcol" data-me>' + stock + '</div></div>'
+      + cell(4, 1, tr) + cell(4, 2, br) + end('right', linkIcon(k + 1, 30), linkName(k + 1), 'your customer');
+  }else if(last){
+    /* the shop's square holds its counter: the same U, mirrored */
+    h = end('left', linkIcon(k - 1, 30), linkName(k - 1), 'your supplier') + cell(2, 1, tl) + cell(2, 2, bl)
+      + '<div class="unit shop">' + who('your counter')
+      + '<div class="stockcol" data-me>' + stock + '</div>'
+      + '<div class="uline r" data-tour="line"><span class="knot" title="' + esc(p.customer) + '">' + icon('customers', 24) + '</span>' + tr
+      + '<div class="bend">' + esc(p.customer.toLowerCase()) + ' ↑</div>' + br + '</div></div>';
+  }else{
+    h = end('left', linkIcon(k - 1, 30), linkName(k - 1), 'your supplier') + cell(2, 1, tl) + cell(2, 2, bl)
+      + '<div class="mecard" data-me style="grid-column:3;">' + who('') + stock + '</div>'
+      + cell(4, 1, tr) + cell(4, 2, br) + end('right', linkIcon(k + 1, 30), linkName(k + 1), 'your customer');
+  }
+  lanes.innerHTML = h;
+  fitBend();
 }
-function lane(cap, dir, slots, empty){
-  return '<div class="lane"><div class="cap"><span>' + esc(cap) + '</span><span class="dir">' + (dir === '◀' ? '←' : '→') + '</span></div>'
+function lane(cap, dir, slots, empty, track){
+  return '<div class="lane" data-track="' + track + '"><div class="cap"><span>' + esc(cap) + '</span><span class="dir">' + (dir === '◀' ? '←' : '→') + '</span></div>'
     + '<div class="track">' + (slots.length ? slots.join('') : (empty ? '<span class="none">' + esc(empty) + '</span>' : '')) + '</div></div>';
+}
+/* the bend of the U joins the middle of its two rows, whatever their height */
+function fitBend(){
+  const u = document.querySelector('#lanes .uline');
+  if(!u) return;
+  const tracks = u.querySelectorAll('.track');
+  if(tracks.length < 2) return;
+  const ur = u.getBoundingClientRect();
+  if(!ur.height) return;
+  const y = (tr) => { const r = (tr.querySelector('.hole, .slot') || tr).getBoundingClientRect(); return r.top + r.height / 2; };
+  u.style.setProperty('--u-top', (y(tracks[0]) - ur.top) + 'px');
+  u.style.setProperty('--u-bot', (ur.bottom - y(tracks[1])) + 'px');
+}
+window.addEventListener('resize', fitBend);
+
+/* ------------------------------------------------ the board, in motion */
+/* From one picture of the board to the next, each piece slides from where
+   it was to where it is. A piece that leaves a row goes where it was
+   heading (into the stock, to the supplier, to the customer); a new one
+   comes from where it set off. */
+const still = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+function boardShot(){
+  const host = $('lanes');
+  if(!host || !host.firstChild || $('screen-game').classList.contains('hidden') || G.shown === undefined) return null;
+  const items = {};
+  host.querySelectorAll('[data-key]').forEach((el) => {
+    const tr = el.closest('[data-track]');
+    items[el.dataset.key] = { r:el.getBoundingClientRect(), track:tr ? tr.dataset.track : '', html:el.outerHTML };
+  });
+  const sv = host.querySelector('[data-stock]');
+  return { items, week:G.shown, step:G.shownStep, stock:sv ? Number(sv.dataset.stock) : null, link:G.link };
+}
+function boardMove(before){
+  if(!before || still() || before.link !== G.link) return;
+  const w = G.shown, st = G.shownStep;
+  /* only one step or one week further: a reload or a jump is not filmed */
+  if(!((before.week === w && st >= before.step) || before.week + 1 === w)) return;
+  const host = $('lanes');
+  const rect = (sel) => { const el = host.querySelector(sel); return el ? el.getBoundingClientRect() : null; };
+  const me = rect('[data-me]'), left = rect('.end.left') || rect('.uline.l .knot'), right = rect('.end.right') || rect('.uline.r .knot');
+  const mid = (r) => ({ x:r.left + r.width / 2, y:r.top + r.height / 2 });
+  const ease = 'cubic-bezier(.3,.75,.25,1)';
+  const now = {};
+  host.querySelectorAll('[data-key]').forEach((el) => { now[el.dataset.key] = el; });
+  Object.keys(now).forEach((key) => {
+    const el = now[key], r = el.getBoundingClientRect(), b = before.items[key];
+    let from = b ? b.r : null;
+    if(!b){
+      const tr = el.closest('[data-track]'), t = tr ? tr.dataset.track : '';
+      from = t === 'in' ? left : t === 'oin' ? right : (t === 'oout' || t === 'ship') ? me : null;
+    }
+    if(!from){ el.animate([{ opacity:0, transform:'scale(.7)' }, { opacity:1, transform:'none' }], { duration:400, easing:'ease-out' }); return; }
+    const a = mid(from), c = mid(r), dx = a.x - c.x, dy = a.y - c.y;
+    if(Math.abs(dx) + Math.abs(dy) < 2) return;
+    el.animate([{ transform:'translate(' + dx + 'px,' + dy + 'px)' + (b ? '' : ' scale(.5)'), opacity:b ? 1 : 0 }, { transform:'none', opacity:1 }],
+      { duration:b ? 800 : 700, easing:ease });
+  });
+  Object.keys(before.items).forEach((key) => {
+    if(now[key]) return;
+    const b = before.items[key];
+    const to = (b.track === 'in' || b.track === 'oin') ? me : b.track === 'oout' ? left : b.track === 'ship' ? right : null;
+    if(to) fly(b, to);
+  });
+  /* the stock counts what came in, or went out */
+  const sv = host.querySelector('[data-stock]');
+  if(sv && before.stock !== null && Number(sv.dataset.stock) !== before.stock) countTo(sv, before.stock, Number(sv.dataset.stock));
+}
+function fly(b, to){
+  const box = document.createElement('div');
+  box.innerHTML = b.html;
+  const el = box.firstChild;
+  el.classList.remove('pulse'); el.classList.add('ghost'); el.removeAttribute('data-key');
+  Object.assign(el.style, { left:b.r.left + 'px', top:b.r.top + 'px', width:b.r.width + 'px', height:b.r.height + 'px' });
+  document.body.appendChild(el);
+  const dx = to.left + to.width / 2 - (b.r.left + b.r.width / 2), dy = to.top + to.height / 2 - (b.r.top + b.r.height / 2);
+  const an = el.animate([{ transform:'none', opacity:1 }, { transform:'translate(' + dx + 'px,' + dy + 'px) scale(.5)', opacity:0.1 }],
+    { duration:700, easing:'cubic-bezier(.5,0,.6,1)' });
+  an.onfinish = () => el.remove();
+  setTimeout(() => el.remove(), 1500);
+}
+function countTo(el, a, b){
+  const t0 = performance.now(), dur = 700;
+  const tick = (t) => {
+    if(!el.isConnected) return;
+    const f = Math.min(1, (t - t0) / dur);
+    el.textContent = fmt(Math.round(a + (b - a) * f));
+    if(f < 1) requestAnimationFrame(tick);
+  };
+  el.textContent = fmt(a);
+  requestAnimationFrame(tick);
+}
+
+/* ============================================================== the tour */
+/* A first visit to the board: the page shows the player around, one part
+   at a time. Mechanics only - never what to do. */
+const TOUR = 'cr.tour.v1';
+let tourOn = false, tourAsked = false;
+function tourSteps(){
+  const p = P_(), k = G.link, maker = k === 0, last = k === LINKS - 1;
+  const T = [];
+  T.push({ t:['#chainband .n.me'], h:'You run the ' + linkName(k), p:'Your place in the chain is always shown up here. '
+    + (maker ? 'You make the ' + p.unit + '; the ' + customerName(k) + ' orders them from you.'
+      : last ? 'The ' + supplierName(k) + ' supplies you; you sell to the ' + p.customer.toLowerCase() + '.'
+      : 'The ' + supplierName(k) + ' supplies you; the ' + customerName(k) + ' orders from you.') });
+  T.push({ t:['.weekbox', '.kpis'], h:'Your week, in numbers', p:'The week being played, your stock, what you owe (your backlog), the cost of this week and your total so far.' });
+  T.push({ t:['#action'], h:'Four steps a week', p:'Goods in, order in, ' + (last ? 'sell' : 'ship') + ', your order. This band tells you what happens at each step; its button takes you to the next one. At step 4 you type your order.' });
+  if(maker){
+    T.push({ t:['[data-tour="line"]'], h:'Your production line', p:'What you order is planned on the top row' + (p.info[0] ? ' for ' + wk(p.info[0]) : '')
+      + ', then produced along the bottom row for ' + wk(p.ship[0]) + ', and lands in your stock. Every week, each piece moves one place.' });
+  }else{
+    T.push({ t:['[data-track="oout"]'], h:'Your orders, on their way', p:'An order takes ' + wk(p.info[k]) + ' to reach the ' + supplierName(k) + '. Every week it moves one place to the left.' });
+    T.push({ t:['[data-track="in"]'], h:'Goods on their way to you', p:'Goods take ' + wk(p.ship[k]) + ' to come from the ' + supplierName(k) + '. Every week they move one place to the right; the one marked “now” arrives this week.' });
+  }
+  T.push({ t:['[data-me]'], h:'Your stock', p:'What you hold, and what you owe. Each ' + p.unit1 + ' in stock costs ' + cur(p.hold[k]) + ' a week; each ' + p.unit1 + ' '
+    + (p.lostSales && last ? 'you cannot sell costs ' + cur(p.back[k]) + '.' : 'owed costs ' + cur(p.back[k]) + ' a week.') });
+  if(last){
+    T.push({ t:['[data-tour="line"]'], h:'Your counter', p:'The ' + p.customer.toLowerCase() + ' come in on the top row: you see what they ask for each week. What you sell leaves on the bottom row.' });
+  }else{
+    T.push({ t:['[data-track="oin"]'], h:'Orders on their way to you', p:'The orders of the ' + customerName(k) + ' take ' + wk(p.info[k + 1]) + ' to reach you. You see an order only when it arrives.' });
+    T.push({ t:['[data-track="ship"]'], h:'Your shipments', p:'What you ship takes ' + wk(p.ship[k + 1]) + ' to reach the ' + customerName(k) + '.' });
+  }
+  T.push({ t:['#ledger-card'], h:'This week, line by line', p:'What came in, what went out, what it cost.' });
+  T.push({ t:['#g-help'], h:'The rules, any time', p:'The rules are here, and this tour too.' });
+  return T;
+}
+function startTour(){
+  if(tourOn || $('screen-game').classList.contains('hidden')) return;
+  const steps = tourSteps().filter((x) => x.t.some((sel) => document.querySelector(sel)));
+  if(!steps.length) return;
+  tourOn = true; stopFast();
+  const root = document.createElement('div');
+  root.id = 'tour';
+  root.innerHTML = '<div class="spot"></div><div class="pop" role="dialog" aria-modal="true" aria-labelledby="tour-h"><div class="k" id="tour-k"></div>'
+    + '<h3 id="tour-h"></h3><p id="tour-p"></p><div class="row"><button type="button" class="btn-ghost" id="tour-skip">Skip the tour</button><span class="sp"></span>'
+    + '<button type="button" id="tour-back">Back</button><button type="button" class="btn-primary" id="tour-next">Next</button></div></div>';
+  document.body.appendChild(root);
+  const spot = root.querySelector('.spot'), pop = root.querySelector('.pop');
+  let i = 0;
+  const box = () => {
+    let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+    steps[i].t.forEach((sel) => { const el = document.querySelector(sel); if(!el) return; const q = el.getBoundingClientRect();
+      l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom); });
+    return { left:l - 6, top:t - 6, width:r - l + 12, height:b - t + 12 };
+  };
+  const place = () => {
+    const q = box(), W = window.innerWidth, H = window.innerHeight;
+    Object.assign(spot.style, { left:q.left + 'px', top:q.top + 'px', width:q.width + 'px', height:q.height + 'px' });
+    const pw = pop.offsetWidth, ph = pop.offsetHeight;
+    let top = q.top + q.height + 14, left = q.left;
+    if(top + ph > H - 10) top = q.top - ph - 14;                         /* above */
+    if(top < 10){ top = Math.max(10, Math.min(H - ph - 10, q.top + 10)); left = q.left + q.width + 14;      /* beside */
+      if(left + pw > W - 10) left = q.left - pw - 14; }
+    left = Math.max(10, Math.min(W - pw - 10, left));
+    Object.assign(pop.style, { left:left + 'px', top:Math.max(10, top) + 'px' });
+  };
+  const go = (n) => {
+    i = Math.max(0, Math.min(steps.length - 1, n));
+    const x = steps[i];
+    root.querySelector('#tour-k').textContent = (i + 1) + ' of ' + steps.length;
+    root.querySelector('#tour-h').textContent = x.h;
+    root.querySelector('#tour-p').textContent = x.p;
+    root.querySelector('#tour-back').disabled = i === 0;
+    root.querySelector('#tour-next').textContent = i === steps.length - 1 ? 'Start playing' : 'Next';
+    const el = document.querySelector(x.t[x.t.length - 1]);
+    const q = el.getBoundingClientRect();
+    if(q.top < 150 || q.bottom > window.innerHeight - 40) el.scrollIntoView({ block:'center', behavior:still() ? 'auto' : 'smooth' });
+    place(); setTimeout(place, 320); setTimeout(place, 650);
+    root.querySelector('#tour-next').focus();
+  };
+  const end = () => {
+    tourOn = false; root.remove();
+    window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); document.removeEventListener('keydown', onKey, true);
+    window.scrollTo({ top:0, behavior:still() ? 'auto' : 'smooth' });
+    render();
+  };
+  const onKey = (e) => {
+    if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); end(); }
+    else if(e.key === 'ArrowRight'){ e.preventDefault(); if(i === steps.length - 1) end(); else go(i + 1); }
+    else if(e.key === 'ArrowLeft'){ e.preventDefault(); go(i - 1); }
+  };
+  root.querySelector('#tour-skip').onclick = end;
+  root.querySelector('#tour-back').onclick = () => go(i - 1);
+  root.querySelector('#tour-next').onclick = () => { if(i === steps.length - 1) end(); else go(i + 1); };
+  window.addEventListener('resize', place); window.addEventListener('scroll', place, true); document.addEventListener('keydown', onKey, true);
+  go(0);
 }
 
 /* ---------------------------------------------------------- history */
@@ -613,9 +832,10 @@ const tile = (k, v, me) => '<div class="tile' + (me ? ' me' : '') + '"><div clas
 
 $('g-help').onclick = () => {
   const mm = modal('<h2 style="margin-bottom:6px;">The rules</h2><p class="muted" style="margin:0 0 6px;">You run the <b>' + esc(linkName(G.link))
-    + '</b>.</p><div class="chainmap" id="help-map"></div><div class="rules" style="margin-bottom:10px;">' + rulesHTML() + '</div>'
-    + '<div style="display:flex;justify-content:flex-end;"><button class="btn-primary" type="button" data-close>Back to the board</button></div>');
-  chainMap(mm.box.querySelector('#help-map'));
+    + '</b>.</p><div class="rules" style="margin-bottom:10px;">' + rulesHTML() + '</div>'
+    + '<div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;"><button type="button" id="b-tour">Show me around the board</button>'
+    + '<button class="btn-primary" type="button" data-close>Back to the board</button></div>');
+  mm.box.querySelector('#b-tour').onclick = () => { mm.close(); startTour(); };
 };
 
 /* ===================================================== step persistence */

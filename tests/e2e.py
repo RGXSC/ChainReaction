@@ -53,6 +53,10 @@ def serve():
     return srv, srv.server_address[1]
 
 FAILS, ERRORS = [], []
+def T(s):
+    """page text with plain spaces (amounts are written with no-break spaces)"""
+    return s.replace('\xa0', ' ').replace('\u202f', ' ')
+
 def check(cond, msg):
     print(('  ok   ' if cond else '  FAIL ') + msg)
     if not cond: FAILS.append(msg)
@@ -111,17 +115,17 @@ async def main():
         await ad.click('#btn-new'); await ad.wait_for_timeout(200)
         await ad.fill('#nm-name', 'Test seminar'); await ad.fill('#nm-n', '3'); await ad.fill('#nm-weeks', '12')
         await ad.select_option('#nm-prod', 'bag')
-        summary = await ad.inner_text('#nm-psum')
+        summary = T(await ad.inner_text('#nm-psum'))
         check('orders 2 wk · goods 2 wk' in summary and '4 weeks after' in summary and 'price 2 000 € → stock 10 €, shortage 20 €' in summary,
               'new match: the original lead times and a 2 000 € bag (10 € in stock, 20 € owed a week)')
         await ad.click('#nm-pedit'); await ad.wait_for_timeout(300)
         check(await ad.query_selector('[data-arr="hold"]') is None and await ad.query_selector('#pp-value') is None, 'the editor asks for the price only')
         await ad.fill('#pp-price', '4000'); await ad.press('#pp-price', 'Tab'); await ad.wait_for_timeout(250)
-        dv = await ad.inner_text('#pp-derive')
+        dv = T(await ad.inner_text('#pp-derive'))
         check('20 €' in dv and '40 €' in dv, 'the editor works the costs out: a 4 000 € bag, 20 € a week in stock, 40 € owed')
         await ad.screenshot(path=str(OUT / '0-params-editor.png'))
         await ad.click('#modal-root > .modal-back:last-child [data-ok]'); await ad.wait_for_timeout(300)
-        check('price 4 000 € → stock 20 €, shortage 40 €' in await ad.inner_text('#nm-psum'), 'the new match takes the edited parameters')
+        check('price 4 000 € → stock 20 €, shortage 40 €' in T(await ad.inner_text('#nm-psum')), 'the new match takes the edited parameters')
         await ad.click('#modal-root > .modal-back:last-child [data-ok]'); await ad.wait_for_timeout(1800)
         d = await db(ad)
         codes = sorted(k.split('/')[1] for k in d if k.startswith('codes/'))
@@ -163,7 +167,7 @@ async def main():
             P[s] = pg
         st = await state(P[f'{A}-2'])
         check(st['screen'] == 'brief', 'a seat link signs straight in, to the briefing')
-        txt = await P[f'{A}-2'].inner_text('#screen-brief')
+        txt = T(await P[f'{A}-2'].inner_text('#screen-brief'))
         check('Central warehouse' in txt and 'Atelier' in txt and 'No talking' in txt, 'the briefing names the link, its supplier and the rules')
         check('15 € per bag in stock' in txt and 'sells for 3 000 €' in txt and '30 € per bag owed' in txt and 'twice the stock cost' in txt,
               'the briefing gives the price and the costs it sets')
@@ -171,6 +175,20 @@ async def main():
         await P[f'{A}-2'].screenshot(path=str(OUT / '2-briefing.png'), full_page=True)
         for i, (s, pg) in enumerate(P.items()):
             await pg.fill('#in-name', ['Anne', 'Marco', 'Lea', 'Tom', 'Ines'][i]); await pg.click('#btn-board'); await pg.wait_for_timeout(150)
+        first = P[f'{A}-1']
+        await first.wait_for_timeout(700)
+        check(await first.is_visible('#tour') and 'You run the Atelier' in await first.inner_text('#tour'),
+              'a first visit to the board: the page shows the player around')
+        shown = [s for s, pg in P.items() if await pg.query_selector('#tour')]
+        check(shown == [f'{A}-1'], 'the tour comes once on a device')
+        await first.click('#tour-next'); await first.wait_for_timeout(400)
+        await first.screenshot(path=str(OUT / '3-tour.png'))
+        await first.click('#tour-skip'); await first.wait_for_timeout(400)
+        check(await first.query_selector('#tour') is None and await first.is_visible('#b-next'), 'skipped: the board is ready to play')
+        check('Atelier' in await first.inner_text('#chainband .n.me') and await first.query_selector('.unit.maker .uline') is not None,
+              'the chain at the top of the page shows the player\'s link; the maker\'s square holds its production line')
+        check(await P[f'{A}-4'].query_selector('.unit.shop .uline') is not None and await P[f'{A}-2'].query_selector('.mecard') is not None,
+              'the shop\'s square holds its counter; a middle link sits between its supplier and its customer')
         await P[f'{A}-1'].screenshot(path=str(OUT / '3-board-week1.png'))
 
         print('\n— week 1 before the start, then the chain clock')

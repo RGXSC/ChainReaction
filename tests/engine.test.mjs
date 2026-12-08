@@ -106,9 +106,12 @@ const orders = (fn, W) => [0, 1, 2, 3].map((k) => { const o = {}; for(let w = 1;
   const ok = PRODUCT_KEYS.every((k) => {
     const p = presetParams(k);
     return p.info.join() === '2,2,2,2' && p.ship.join() === '2,2,2,2' && !p.lostSales && p.stock0.join() === '12,12,12,12'
-      && p.flow0 === 4 && p.demand.kind === 'step' && p.demand.to === 8 && p.back.every((b, j) => b === 2 * p.hold[j]);
+      && p.flow0 === 4 && p.demand.kind === 'pulse' && p.demand.peak === 8 && p.demand.at === 3 && p.demand.len === 4 && p.back.every((b, j) => b === 2 * p.hold[j]);
   });
-  check(ok, 'every product: orders 2 weeks, goods 2 weeks, 12 in stock, 4 a week then 8, backlog, shortage = 2 x stock');
+  check(ok, 'every product: orders 2 weeks, goods 2 weeks, 12 in stock, 4 a week, 8 in weeks 3-6, then 4 again, backlog, shortage = 2 x stock');
+  check(demandSeries(presetParams('bag').demand, 9).slice(1).join(',') === '4,4,8,8,8,8,4,4,4', 'the default demand: a pulse from week 3, four weeks long');
+  check(normalize({ demand:{ kind:'step' } }).demand.at === 3 && normalize({ demand:{ kind:'season' } }).demand.start === 3
+    && normalize({ demand:{ kind:'launch' } }).demand.at === 3, 'every demand profile changes from week 3 by default');
   check(niceCost(0.2) === 0.5 && niceCost(1.4) === 1.5 && niceCost(12.4) === 12 && niceCost(144) === 145 && niceCost(0) === 0,
     'costs are rounded the way people quote them (0.5 steps, units, 5s)');
   const c = costsFromPrice(100);
@@ -119,7 +122,7 @@ const orders = (fn, W) => [0, 1, 2, 3].map((k) => { const o = {}; for(let w = 1;
   check(cl.price === 100 && cl.hold[0] === 0.5 && cl.back[0] === 1, 'the classic preset is the CentraleSupélec game');
   const q = normalize(Object.assign(presetParams('bag'), { price:4000, hold:[1, 1, 1, 1], back:[3, 3, 3, 3] }));
   check(q.hold.join() === '20,20,20,20' && q.back.join() === '40,40,40,40', 'the price sets the costs of the four links (4 000 € → 20 / 40)');
-  check(money(1.5, cl) === '1,5 pts' && money(10000, presetParams('bag'), true) === '10 000 €', 'small costs keep their half, a price is written in full');
+  check(money(1.5, cl) === '1,5\u00a0pts' && money(10000, presetParams('bag'), true) === '10\u00a0000\u00a0€', 'small costs keep their half, a price is written in full, never split across lines');
 }
 
 /* 7. normalize keeps bad input in range */

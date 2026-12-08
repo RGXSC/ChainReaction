@@ -227,6 +227,8 @@ function splitRef(p, W, kind){
   return acc;
 }
 /* 5. Why, and the levers - replayed by bots on this chain's parameters */
+/* "2 weeks", "1 week", "2–3 weeks" */
+const span = (a, b) => (a === b ? String(a) : a + '–' + b) + (a === b && a === 1 ? ' week' : ' weeks');
 function step5(X, I, W){
   const p = X.p, n = X.closed || W;
   const base = avgCost(p, n, 'typical');
@@ -242,8 +244,8 @@ function step5(X, I, W){
   ];
   const pct = (v) => { const d = (v - base) / base * 100; return (d <= 0 ? '−' : '+') + Math.abs(Math.round(d)) + '%'; };
   stage('<div class="why">'
-    + why('clock', 'Delays', 'An order takes ' + p.info[1] + '–' + Math.max(...p.info.slice(1)) + ' weeks to be read, goods ' + Math.min(...p.ship.slice(1)) + '–'
-      + Math.max(...p.ship) + ' weeks to arrive. What you do today shows up much later.')
+    + why('clock', 'Delays', 'An order takes ' + span(Math.min(...p.info.slice(1)), Math.max(...p.info.slice(1))) + ' to be read, goods '
+      + span(Math.min(...p.ship.slice(1)), Math.max(...p.ship)) + ' to arrive. What you do today shows up much later.')
     + why('envelope', 'Hidden information', 'Each link saw orders, not demand. An order of 12 can mean "customers want more" or "my neighbour is scared".')
     + why('truck', 'What is already on its way', 'Under pressure, people forget what they have already ordered — and order it again.')
     + '</div><div class="card"><h2>What would change the bill?</h2><p class="muted" style="margin-top:0;">The same chain (' + esc(p.label) + ', '

@@ -157,7 +157,7 @@
       </div>
       <div class="card small" style="padding:14px;">
         <b>Other pages</b><br>
-        <a href="index.html">Home</a> · <a href="play.html?solo" target="_blank">Practice alone</a>
+        <a href="index.html" target="_blank">Players' page</a> · <a href="play.html?solo" target="_blank">Practice alone</a>
       </div>
     </aside>
 
@@ -988,7 +988,8 @@ function paramsSummary(p){
   const lead = same(p.info.slice(1)) && same(p.ship.slice(1))
     ? 'orders ' + p.info[1] + ' wk · goods ' + p.ship[1] + ' wk' : 'delays link by link';
   const d = p.demand;
-  const dem = d.kind === 'step' ? d.base + ' → ' + d.to + ' from week ' + d.at : DEMAND_KINDS[d.kind].split(' —')[0].toLowerCase();
+  const dem = d.kind === 'pulse' ? d.base + ' → ' + d.peak + ' in weeks ' + d.at + '–' + (d.at + d.len - 1) + ', then ' + d.base
+    : d.kind === 'step' ? d.base + ' → ' + d.to + ' from week ' + d.at : DEMAND_KINDS[d.kind].split(' —')[0].toLowerCase();
   return (p.changed ? 'Changed: ' : '') + 'Lead times: ' + lead + ' (the maker gets its production ' + (p.info[0] + p.ship[0]) + ' weeks after ordering it) · '
     + (p.price ? 'price ' + money(p.price, p, true) + ' → ' : '') + 'stock ' + money(p.hold[3], p) + ', shortage ' + money(p.back[3], p) + ' per ' + p.unit1 + ' a week'
     + ' · customers ' + dem
@@ -1018,7 +1019,8 @@ function paramsEditor(opts){
       const df = (key, label) => '<div class="field"><label for="dm-' + key + '">' + label + '</label><input id="dm-' + key + '" type="number" min="0" data-dem="'
         + key + '" value="' + esc(d[key]) + '"' + dis + '></div>';
       let dem = '';
-      if(d.kind === 'step') dem = df('base', 'Before') + df('to', 'After') + df('at', 'From week');
+      if(d.kind === 'pulse') dem = df('base', 'Normal') + df('peak', 'During') + df('at', 'From week') + df('len', 'For (weeks)');
+      else if(d.kind === 'step') dem = df('base', 'Before') + df('to', 'After') + df('at', 'From week');
       else if(d.kind === 'season') dem = df('base', 'Normal') + df('peak', 'Peak') + df('start', 'Rise from week') + df('rise', 'Weeks rising')
         + df('len', 'Weeks at peak') + df('fall', 'Weeks falling');
       else if(d.kind === 'launch') dem = df('base', 'Before') + df('peak', 'Rush') + df('at', 'From week') + df('len', 'Weeks of rush') + df('to', 'Then');
@@ -1121,8 +1123,10 @@ function paramsEditor(opts){
         read();
         const base = p.demand.base != null ? p.demand.base : p.flow0;
         const k = e.target.value;
-        p.demand = k === 'step' ? { kind:k, base, to:base * 2, at:5 } : k === 'season' ? { kind:k, base, peak:base * 2, start:9, rise:3, len:4, fall:2 }
-          : k === 'launch' ? { kind:k, base, peak:base * 3, at:5, len:4, to:base * 2 } : { kind:k, values:demandSeries(p.demand, Math.min(weeks, 40)).slice(1) };
+        /* every profile changes from week 3 */
+        p.demand = k === 'pulse' ? { kind:k, base, peak:base * 2, at:3, len:4 } : k === 'step' ? { kind:k, base, to:base * 2, at:3 }
+          : k === 'season' ? { kind:k, base, peak:base * 2, start:3, rise:3, len:4, fall:2 }
+          : k === 'launch' ? { kind:k, base, peak:base * 3, at:3, len:4, to:base * 2 } : { kind:k, values:demandSeries(p.demand, Math.min(weeks, 40)).slice(1) };
         settle(); draw();
       });
       box.querySelectorAll('[data-dem], #dm-values, #pp-unit1').forEach((i) => i.addEventListener('change', () => { read(); settle(); draw(); }));
