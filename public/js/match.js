@@ -68,7 +68,7 @@ export const P = {
   claim:     (m, uid) => 'matches/' + m + '/claims/' + uid,  /* { seat, pass, at } */
   clock:     (m) => 'matches/' + m + '/clock/now',           /* { done:{seat:week}, wait:{chain:bool} } */
   seenAll:   (m) => 'matches/' + m + '/seen',
-  seen:      (m, s) => 'matches/' + m + '/seen/' + s,        /* { lastSeen, week, step } - facilitators' view */
+  seen:      (m, s) => 'matches/' + m + '/seen/' + s,        /* { lastSeen, week, name } - facilitators' view */
   code:      (s) => 'codes/' + s                              /* { match, chain, link } */
 };
 
