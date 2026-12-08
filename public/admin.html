@@ -610,10 +610,26 @@ async function savePass(s, v){
 async function setWait(cid, on){
   try{
     const wait = Object.assign({}, (clockDoc && clockDoc.wait) || {}); wait[cid] = on;
-    await S.setDoc(P.clock(current), { wait:{ [cid]: on } }, true);
     const any = chains.some((c) => wait[c.id] === true);
+    /* the seats move their hand only while the room waits (match.waitAny): when it starts
+       waiting, every hand is set from the orders in the same write, before any page looks */
+    const patch = { wait:{ [cid]: on } };
+    if(any && !M.waitAny) patch.done = handsNow();
+    await S.setDoc(P.clock(current), patch, true);
     if(any !== !!M.waitAny) await S.updateDoc(P.match(current), { waitAny:any });
   }catch(e){ fail(e); }
+}
+/* every seat's hand as the orders tell it (null: the computer plays it) - never behind the clock's */
+function handsNow(){
+  const cd = (clockDoc && clockDoc.done) || {}, done = {};
+  chains.forEach((c) => {
+    if(!INFO[c.id]) return;
+    botsOf(c).forEach((b, k) => {
+      const s = seatCode(c.id, k);
+      done[s] = b ? null : Math.max(INFO[c.id].sim.next[k] - 1, Number(cd[s]) || 0);
+    });
+  });
+  return done;
 }
 /* A seat handed to the computer orders by the bots' rule from the week it
    has not ordered yet. Handed back, the weeks the bot played are written
@@ -711,8 +727,10 @@ function maybeFinish(){
 
 /* The clock document follows the orders: a seat's hand is the last week it
    has ordered (null for a bot), never moved back here - only a restart
-   does that. Players write their own hand with each order; this catches
-   up with anything a page could not write, and drops removed chains. */
+   does that. While the room waits (match.waitAny) players write their own
+   hand with each order; this catches up with anything a page could not
+   write, and drops removed chains. While nobody waits, nobody reads the
+   hands: they are left alone (setWait sets them all when waiting starts). */
 function reconcile(){
   clearTimeout(recTimer);
   recTimer = setTimeout(async () => {
@@ -733,7 +751,7 @@ function reconcile(){
         botsOf(c).forEach((b, k) => {
           const s = seatCode(c.id, k), want = b ? null : INFO[c.id].sim.next[k] - 1;
           if(b && cd[s] !== null){ patch.done[s] = null; n++; }
-          else if(!b && (cd[s] === null || cd[s] === undefined || cd[s] < want)){ patch.done[s] = want; n++; }
+          else if(!b && M.waitAny && (cd[s] === null || cd[s] === undefined || cd[s] < want)){ patch.done[s] = want; n++; }
         });
       });
       Object.keys(cw).forEach((cid) => { if(cw[cid] !== null && !chains.some((c) => c.id === cid)){ patch.wait[cid] = null; n++; } });

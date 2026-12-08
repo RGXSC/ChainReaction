@@ -31,6 +31,7 @@ service cloud.firestore {
 
     function signedIn()   { return request.auth != null; }
     function byEmail()    { return signedIn() && request.auth.token.firebase.sign_in_provider == 'password'; }
+    function isAnon()     { return signedIn() && request.auth.token.firebase.sign_in_provider == 'anonymous'; }
     function adminPath()  { return /databases/$(db)/documents/admins/$(request.auth.uid); }
     function isAdmin()    {
       return signedIn() && exists(adminPath())
@@ -41,6 +42,12 @@ service cloud.firestore {
     function runsMatch(m) {
       return isOwner() || (isAdmin() && request.auth.uid in get(matchPath(m)).data.facilitators);
     }
+    // Every get()/exists() below is a billed read, again at each update a listener receives.
+    // The seats (anonymous logins) are checked on their claim first, the facilitators (e-mail
+    // logins) on their admin record first: nobody pays for the other's lookup. The permissions
+    // are the same as "runsMatch(m) || seat" - the last "|| seat" keeps an e-mail login that
+    // proved a seat code playing it.
+    function facilitates(m) { return byEmail() && runsMatch(m); }
     function claimPath(m) { return /databases/$(db)/documents/matches/$(m)/claims/$(request.auth.uid); }
     function hasClaim(m)  { return signedIn() && exists(claimPath(m)); }
     function seatOf(m)    { return get(claimPath(m)).data.seat; }
@@ -85,7 +92,8 @@ service cloud.firestore {
 
     // ---- matches ----
     match /matches/{m} {
-      allow get: if isOwner()
+      allow get: if (isAnon() && hasClaim(m))
+        || isOwner()
         || (isAdmin() && request.auth.uid in resource.data.facilitators)
         || hasClaim(m);
       allow list: if isOwner() || (isAdmin() && request.auth.uid in resource.data.facilitators);
@@ -95,29 +103,34 @@ service cloud.firestore {
       // a chain: parameters, which seats the computer plays, the players'
       // first names. Its seats read it; a seat writes only its own name.
       match /chains/{c} {
-        allow read: if runsMatch(m) || inChain(m, c);
+        allow read: if (isAnon() && inChain(m, c)) || facilitates(m) || inChain(m, c);
         allow create, delete: if runsMatch(m);
-        allow update: if runsMatch(m)
-          || (inChain(m, c)
+        allow update: if (isAnon() && nameOnly(m, c)) || facilitates(m) || nameOnly(m, c);
+      }
+      // a seat writes only its own first name
+      function nameOnly(m, c) {
+        return inChain(m, c)
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players'])
               && request.resource.data.players.diff(resource.data.get('players', {})).affectedKeys().hasOnly([linkOf(m)])
               && (request.resource.data.players[linkOf(m)] == null
                   || (request.resource.data.players[linkOf(m)] is string
-                      && request.resource.data.players[linkOf(m)].size() <= 24)));
+                      && request.resource.data.players[linkOf(m)].size() <= 24));
       }
 
       // the orders of a chain: { o1:{week:qty}, ... o4 } - the whole game.
       // A seat adds weeks to its own map; a week once ordered never changes
       // (the first screen to order a week wins).
       match /orders/{c} {
-        allow read: if runsMatch(m) || inChain(m, c);
+        allow read: if (isAnon() && inChain(m, c)) || facilitates(m) || inChain(m, c);
         allow create, delete: if runsMatch(m);
-        allow update: if runsMatch(m)
-          || (inChain(m, c) && !seatIsBot(m)
+        allow update: if (isAnon() && addsOwnWeeks(m, c)) || facilitates(m) || addsOwnWeeks(m, c);
+      }
+      function addsOwnWeeks(m, c) {
+        return inChain(m, c) && !seatIsBot(m)
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['o' + linkOf(m)])
               && request.resource.data['o' + linkOf(m)].diff(resource.data.get('o' + linkOf(m), {})).changedKeys().size() == 0
               && request.resource.data['o' + linkOf(m)].diff(resource.data.get('o' + linkOf(m), {})).removedKeys().size() == 0
-              && request.resource.data['o' + linkOf(m)].size() <= 60);
+              && request.resource.data['o' + linkOf(m)].size() <= 60;
       }
 
       // seat passwords: facilitators only
@@ -129,7 +142,7 @@ service cloud.firestore {
       // Removing a chain or changing a password deletes its claims, which
       // signs its devices out.
       match /claims/{uid} {
-        allow get: if runsMatch(m) || (signedIn() && request.auth.uid == uid);
+        allow get: if (signedIn() && request.auth.uid == uid) || runsMatch(m);
         allow list, delete: if runsMatch(m);
         allow create, update: if signedIn() && request.auth.uid == uid
           && request.resource.data.keys().hasOnly(['seat', 'pass', 'at'])
@@ -143,24 +156,28 @@ service cloud.firestore {
       // seat has ordered (null: the computer plays it), wait.{chain} = whether
       // the room waits for that chain. A seat moves only its own hand.
       match /clock/{doc} {
-        allow read: if runsMatch(m) || hasClaim(m);
+        allow read: if (isAnon() && hasClaim(m)) || facilitates(m) || hasClaim(m);
         allow create, delete: if runsMatch(m);
-        allow update: if runsMatch(m)
-          || (hasClaim(m) && !seatIsBot(m)
+        allow update: if (isAnon() && movesOwnHand(m)) || facilitates(m) || movesOwnHand(m);
+      }
+      function movesOwnHand(m) {
+        return hasClaim(m) && !seatIsBot(m)
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])
               && request.resource.data.done.diff(resource.data.get('done', {})).affectedKeys().hasOnly([seatOf(m)])
               && request.resource.data.done[seatOf(m)] is int
               && request.resource.data.done[seatOf(m)] >= 0
-              && request.resource.data.done[seatOf(m)] <= 60);
+              && request.resource.data.done[seatOf(m)] <= 60;
       }
 
       // each seat's last sign of life, for the facilitators' page
       match /seen/{s} {
-        allow read: if runsMatch(m) || (hasClaim(m) && seatOf(m) == s);
+        allow read: if (isAnon() && ownSeen(m, s)) || facilitates(m) || ownSeen(m, s);
         allow delete: if runsMatch(m);
-        allow create, update: if runsMatch(m)
-          || (hasClaim(m) && seatOf(m) == s
-              && request.resource.data.keys().hasOnly(['lastSeen', 'week', 'name']));
+        allow create, update: if (isAnon() && ownSignOfLife(m, s)) || facilitates(m) || ownSignOfLife(m, s);
+      }
+      function ownSeen(m, s) { return hasClaim(m) && seatOf(m) == s; }
+      function ownSignOfLife(m, s) {
+        return ownSeen(m, s) && request.resource.data.keys().hasOnly(['lastSeen', 'week', 'name']);
       }
     }
   }

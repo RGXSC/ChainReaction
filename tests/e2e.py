@@ -9,6 +9,8 @@ login: sessionStorage), sharing the match through localStorage. Checks:
   - week 1 is open before the start, week 2 waits for the start and for the
     whole chain; a seat waits for its partners,
   - a chain with three computer seats plays along with its one player,
+  - the seats move their hand of the room clock only while a chain is waited; ticking
+    Others wait sets every hand from the orders,
   - pause at the end of the week, resume; Others wait makes the room wait for a
     chain, "open the next week anyway" frees the others,
   - a seat handed to the computer mid-game, then handed back: its history kept,
@@ -298,6 +300,17 @@ async def main():
         await P[f'{A}-2'].screenshot(path=str(OUT / '7-autopilot.png'))
         for w in range(8, 10):
             for s in [f'{A}-1', f'{A}-3', f'{A}-4', f'{B}-4']: await smart_order(P[s])
+            if w == 8:
+                # nobody waited while week 8 was played: the seats did not move their hands of the clock.
+                # Others wait ticked now, with B level with A: the hands are set from the orders, A plays on
+                await ad.wait_for_timeout(600)
+                stale = (await db(ad))[f'matches/{mid}/clock/now']['done'].get(f'{B}-4')
+                await ad.click(f'tbody[data-c="{B}"] [data-c="wait"]'); await ad.wait_for_timeout(900)
+                hand = (await db(ad))[f'matches/{mid}/clock/now']['done'].get(f'{B}-4')
+                st = await state(P[f'{A}-1']); t = await P[f'{A}-1'].inner_text('#action')
+                check(stale == 7 and hand == 8 and st['week'] == 9 and 'other chains' not in t,
+                      f'no hands moved while nobody waits ({stale}); Others wait ticked: every hand set from the orders ({hand}), chain A plays on')
+                await ad.click(f'tbody[data-c="{B}"] [data-c="wait"]'); await ad.wait_for_timeout(500)
         await ad.wait_for_timeout(600)
         await ad.click(f'tr[data-s="{A}-2"] [data-a="bot"]'); await ad.wait_for_timeout(1000)
         after = (await db(ad))[f'matches/{mid}/orders/{A}']['o2']

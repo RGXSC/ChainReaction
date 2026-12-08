@@ -27,6 +27,9 @@ const SOLO = 'cr.solo.v1';
 const cacheKey = (m, s) => 'cr.seat.cache.' + m + '.' + s;
 const stepKey = (m, s) => 'cr.seat.step.' + m + '.' + s;
 const BEAT = 180000;
+/* the sign of life (seen/{seat}) goes with an order at most once a minute: every write there is read by
+   the facilitators' pages, and their "Last seen" needs no more */
+const SEEN_EVERY = 60000;
 
 const G = {
   mode:null,                         /* 'online' | 'solo' */
@@ -496,7 +499,9 @@ function renderLedger(v, step, week){
     + row(k === LINKS - 1 ? 'Sold' : 'Shipped', fmt(v.sent), step >= 3, step === 3 ? 'hl' : '')
     + row('Stock at the end', fmt(v.stock), step >= 3)
     + row(lost ? 'Sales lost' : 'Owed at the end', '<span style="color:' + (short ? 'var(--warn)' : 'inherit') + '">' + fmt(short) + '</span>', step >= 3)
-    + row('Cost of the week', esc(cur(v.cost)), step >= 3)
+    + row('Stock cost: ' + fmt(v.stock) + ' × ' + esc(cur(p.hold[k])), esc(cur(v.stock * p.hold[k])), step >= 3)
+    + row((lost ? 'Lost sales cost: ' : 'Backlog cost: ') + fmt(short) + ' × ' + esc(cur(p.back[k])), esc(cur(short * p.back[k])), step >= 3)
+    + row('Cost of the week', '<b>' + esc(cur(v.cost)) + '</b>', step >= 3)
     + row('Your order', v.order === undefined ? '—' : fmt(v.order), step >= 5, 'tot');
   $('ledger').innerHTML = h;
 }
@@ -576,12 +581,21 @@ function renderLanes(v, step){
   const due = step === 2 ? v.due : null;
   const who = (sub) => '<div class="who">' + linkIcon(k, 24) + '<div><small>you</small>' + esc(linkName(k)) + '</div>'
     + (sub ? '<span class="sub">— ' + sub + '</span>' : '') + '</div>';
+  /* what the stock and the backlog cost a week, for the figures shown at this step; the week is
+     counted on the figures after step 3 (engine: hold x stock + back x (owed or lost)) */
+  const shortShown = lost ? (step >= 3 ? v.lost : null) : backShown;
+  const costRow = (n, c, bad) => '<div class="crow' + (bad ? ' bad' : '') + '"><span>' + (n === null ? '—' : fmt(n)) + ' × ' + esc(cur(c)) + ' a week</span><b>'
+    + (n === null ? '—' : esc(cur(n * c))) + '</b></div>';
   const stock = '<div class="stock"><span class="k">In stock</span><span class="v' + (stockShown === 0 ? ' zero' : '') + '" data-stock="' + stockShown + '">'
     + fmt(stockShown) + '</span></div>'
     + '<div class="barwrap"><i style="width:' + Math.min(100, stockShown / max * 100) + '%"></i></div>'
+    + costRow(stockShown, p.hold[k], false)
     + (lost ? '<div class="merow"><span>Lost this week</span><b class="' + (step >= 3 && v.lost ? 'bad' : '') + '">' + (step >= 3 ? fmt(v.lost) : '—') + '</b></div>'
             : '<div class="merow"><span>Owed (backlog)</span><b class="' + (backShown ? 'bad' : '') + '">' + fmt(backShown) + '</b></div>')
-    + (due !== null && due > 0 ? '<div class="merow"><span>To ' + (last ? 'serve' : 'ship') + ' now</span><b>' + fmt(due) + '</b></div>' : '');
+    + costRow(shortShown, p.back[k], !!shortShown)
+    + (due !== null && due > 0 ? '<div class="merow"><span>To ' + (last ? 'serve' : 'ship') + ' now</span><b>' + fmt(due) + '</b></div>' : '')
+    + '<div class="ctot' + (step >= 3 ? '' : ' wait') + '" title="Counted on the stock and the backlog after step 3"><span>Cost of the week</span><b>'
+    + (step >= 3 ? esc(cur(v.cost)) : '—') + '</b></div>';
   const end = (side, ic, name, note) => '<div class="end ' + side + '" style="grid-column:' + (side === 'left' ? 1 : 5) + ';">' + ic
     + '<span>' + esc(name) + '</span><small>' + note + '</small></div>';
   const cell = (col, row, html) => '<div style="grid-column:' + col + ';grid-row:' + row + ';">' + html + '</div>';
@@ -618,8 +632,12 @@ function renderLanes(v, step){
   fitBend();
 }
 function lane(cap, dir, slots, empty, track){
+  /* the pieces and the empty places of a row are arrows pointing the way it travels
+     (al: to the left, ar: to the right) - the flow reads at a glance */
+  const d = dir === '◀' ? 'al' : 'ar';
+  const marked = slots.map((s) => s.replace(/class="(slot|hole)\b/g, 'class="$1 ' + d));
   return '<div class="lane" data-track="' + track + '"><div class="cap"><span>' + esc(cap) + '</span><span class="dir">' + (dir === '◀' ? '←' : '→') + '</span></div>'
-    + '<div class="track">' + (slots.length ? slots.join('') : (empty ? '<span class="none">' + esc(empty) + '</span>' : '')) + '</div></div>';
+    + '<div class="track">' + (marked.length ? marked.join('') : (empty ? '<span class="none">' + esc(empty) + '</span>' : '')) + '</div></div>';
 }
 /* the bend of the U joins the middle of its two rows, whatever their height */
 function fitBend(){
@@ -850,11 +868,13 @@ function renderHistory(week, step){
     const short = lost ? x.lost[w] : x.back[w];
     rows += '<tr><td>' + w + '</td><td>' + fmt(x.recv[w]) + '</td><td>' + fmt(x.inc[w]) + '</td><td>' + fmt(x.sent[w]) + '</td><td>'
       + fmt(x.stock[w]) + '</td><td class="' + (short ? 'bad' : '') + '">' + fmt(short) + '</td><td class="mine">'
-      + (x.order[w] === undefined ? '—' : fmt(x.order[w])) + '</td><td>' + esc(cur(x.cost[w])) + '</td></tr>';
+      + (x.order[w] === undefined ? '—' : fmt(x.order[w])) + '</td><td>' + esc(cur(x.stock[w] * p.hold[k])) + '</td><td class="' + (short ? 'bad' : '') + '">'
+      + esc(cur(short * p.back[k])) + '</td><td><b>' + esc(cur(x.cost[w])) + '</b></td></tr>';
   }
   $('hist-body').innerHTML = '<div id="hist-chart" style="margin-top:12px;"></div><div class="histscroll"><table class="hist"><thead><tr><th>Week</th><th>'
     + (k === 0 ? 'Produced' : 'Received') + '</th><th>Ordered to you</th><th>' + (k === LINKS - 1 ? 'Sold' : 'Shipped') + '</th><th>Stock</th><th>'
-    + (lost ? 'Lost' : 'Owed') + '</th><th>Your order</th><th>Cost</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    + (lost ? 'Lost' : 'Owed') + '</th><th>Your order</th><th>Stock cost</th><th>' + (lost ? 'Lost sales cost' : 'Backlog cost') + '</th><th>Cost</th></tr></thead><tbody>'
+    + rows + '</tbody></table></div>';
   const incSeries = [undefined], ordSeries = [undefined];
   for(let w = 1; w <= last; w++){ incSeries.push(x.inc[w]); ordSeries.push(x.order[w]); }
   if(histChart) histChart.destroy();
@@ -1074,11 +1094,13 @@ async function doPush(){
   if(!weeks.length) return;
   pushing = true;
   const w = weeks[0], q = G.pending[w], n = String(G.link + 1);
-  const ops = [
-    { op:'set', path:P.orders(G.m, G.chainId), merge:true, data:{ ['o' + n]: { [w]: q } } },
-    { op:'set', path:P.clock(G.m), merge:true, data:{ done:{ [G.seat]: w } } },
-    { op:'set', path:P.seen(G.m, G.seat), merge:true, data:{ lastSeen:Date.now(), week:w + 1 } }
-  ];
+  /* the order, and with it: this seat's hand of the room clock - only while the room waits for a
+     chain (match.waitAny: nobody reads the hands otherwise; the facilitator's page sets them all
+     when the room starts waiting) - and the sign of life, once a minute at most */
+  const order = { op:'set', path:P.orders(G.m, G.chainId), merge:true, data:{ ['o' + n]: { [w]: q } } };
+  const hand = G.match && G.match.waitAny ? { op:'set', path:P.clock(G.m), merge:true, data:{ done:{ [G.seat]: w } } } : null;
+  const life = Date.now() - lastWrite >= SEEN_EVERY ? { op:'set', path:P.seen(G.m, G.seat), merge:true, data:{ lastSeen:Date.now(), week:w + 1 } } : null;
+  const ops = [order, hand, life].filter(Boolean);
   try{
     if(S.BACKEND === 'local'){
       /* no security rules here: the first order of a week wins, as on Firebase */
@@ -1091,7 +1113,10 @@ async function doPush(){
       /* the clock refused (a chain removed, rules older than the page): the
          order still goes */
       if(!isDenied(err)) throw err;
-      try{ await S.batch([ops[0], ops[2]]); }
+      try{
+        if(!hand) throw err;
+        await S.batch(ops.filter((o) => o !== hand));
+      }
       catch(err2){
         if(!isDenied(err2)) throw err2;
         /* refused: the week was already ordered from another screen */
@@ -1100,7 +1125,7 @@ async function doPush(){
         throw err2;
       }
     }
-    lastWrite = Date.now();
+    if(life) lastWrite = Date.now();
     delete G.pending[w];
     cacheLocal();
     if(saveState !== 'ok'){ setSaveState('ok'); toast('Sent — you are online again'); }
@@ -1124,7 +1149,7 @@ async function doPush(){
   }
 }
 
-/* the facilitator sees when each seat was last active */
+/* the facilitator sees when each seat was last active (lastWrite: the last sign of life written) */
 function beatNow(){
   if(G.mode !== 'online' || navigator.onLine === false || document.hidden) return;
   lastWrite = Date.now();
