@@ -8,7 +8,7 @@ Le beer game (l'effet « coup de fouet », *bullwhip effect*) pour les supply ch
 - **Chaque semaine** : la marchandise arrive, une commande arrive, on expédie ce qu'on peut, puis on **commande** au maillon précédent. C'est la seule décision.
 - **Information cachée** : chacun ne voit que son maillon — ni le stock des autres, ni ce que les clients achètent (sauf la boutique). Pas de communication : le seul message est la commande.
 - **Délais** : une commande met *n* semaines à atteindre le fournisseur (délai d'information), la marchandise met *n* semaines à arriver (production, transport).
-- **Objectif** : le coût total le plus bas **pour toute la chaîne** (stock + retards, ou ventes perdues en boutique).
+- **Objectif annoncé aux joueurs** : le coût le plus bas (stock + retards, ou ventes perdues en boutique), sans préciser « pour toute la chaîne ».
 
 ## Ce que fait la version en ligne
 

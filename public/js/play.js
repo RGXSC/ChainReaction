@@ -168,7 +168,8 @@ function rulesHTML(){
   out.push(card('tool', 'Don\'t exchange figures', '<b>All the sharing happens in the tool</b>: the only message you send is your order.'));
   out.push(card('envelope', 'What you see', k === LINKS - 1 ? 'Your own link. You alone see what the clients buy.'
     : 'Your own link only: not the others\' stock, not what the clients buy.'));
-  out.push(card('goal', 'The goal', 'The <b>lowest total cost for the whole chain</b>. Your chain wins or loses together.'));
+  /* the goal, as told to players (briefing, film): the lowest cost - never "for the whole chain", never "your link's" */
+  out.push(card('goal', 'The goal', 'The <b>lowest cost</b> at the end of the game.'));
   return out.join('');
 }
 const LINK_ICONS_NAME = ['factory', 'warehouse', 'hub', 'store'];

@@ -168,7 +168,8 @@ async def main():
         st = await state(P[f'{A}-2'])
         check(st['screen'] == 'brief', 'a seat link signs straight in, to the briefing')
         txt = T(await P[f'{A}-2'].inner_text('#screen-brief'))
-        check('Central warehouse' in txt and 'Atelier' in txt and "Don't exchange figures" in txt and 'All the sharing happens in the tool' in txt and 'No talking' not in txt,
+        check('Central warehouse' in txt and 'Atelier' in txt and "Don't exchange figures" in txt and 'All the sharing happens in the tool' in txt and 'No talking' not in txt
+              and 'lowest cost' in txt and 'whole chain' not in txt and 'together' not in txt,
               'the briefing names the link, its supplier and the rules (no exchange of figures: all the sharing happens in the tool)')
         check('15 € per bag in stock' in txt and 'sells for 3 000 €' in txt and '30 € per bag owed' in txt and 'twice the stock cost' in txt,
               'the briefing gives the price and the costs it sets')

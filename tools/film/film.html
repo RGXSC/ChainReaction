@@ -79,10 +79,12 @@
   .cardx.hot .x{ background:var(--gold); color:#1a1205; }
 
   /* 6. the goal */
-  #s-goal .chain{ top:400px; }
-  #s-goal .node .ic{ width:96px; height:96px; }
-  #s-goal .arr{ height:96px; }
-  .together{ position:absolute; left:66px; right:334px; top:372px; height:216px; border:3px solid var(--gold); border-radius:46px; }
+  #s-goal .title{ font-size:96px; margin-top:20px; }
+  .sum{ position:absolute; left:0; right:0; top:372px; display:flex; align-items:center; justify-content:center; gap:36px; }
+  .sum .chip{ display:flex; align-items:center; gap:22px; background:var(--navy2); border:2px solid var(--line); border-radius:22px; padding:26px 38px 26px 28px; font-size:32px; font-weight:800; }
+  .sum .chip .ic{ width:76px; height:76px; border-radius:18px; display:grid; place-items:center; background:#1d3a66; color:#9fd0ee; }
+  .sum .chip.hot .ic{ background:#4a2318; color:#ff9d7e; }
+  .sum .plus{ font-size:60px; font-weight:300; color:#9fb0cc; line-height:1; }
 
   /* 7. the end */
   .todo{ display:flex; gap:26px; justify-content:center; margin-top:44px; }
@@ -126,10 +128,13 @@
 </section>
 
 <section class="scene" id="s-goal">
-  <div class="top"><div class="kicker fade" style="--d:.1s">The goal</div><div class="title up" style="--d:.25s">The lowest total cost<br>for the whole chain.</div></div>
-  <div class="together fade" style="--d:2.6s"></div>
-  <div class="chain" data-chain data-small></div>
-  <div class="bottom"><div class="sub up" style="--d:3.4s">Your chain <b>wins or loses together</b>.</div></div>
+  <div class="top"><div class="kicker fade" style="--d:.1s">The goal</div><div class="title up" style="--d:.25s">The lowest cost.</div></div>
+  <div class="sum">
+    <div class="chip up" style="--d:1.5s"><span class="ic" data-ic="box" data-size="42"></span>What you keep in stock</div>
+    <div class="plus fade" style="--d:2.1s">+</div>
+    <div class="chip hot up" style="--d:2.3s"><span class="ic" data-ic="alert" data-size="42"></span>What you owe</div>
+  </div>
+  <div class="bottom"><div class="sub up" style="--d:3.6s">Counted <b>every week</b>, until the end of the game.</div></div>
 </section>
 
 <section class="scene" id="s-end">
