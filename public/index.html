@@ -7,8 +7,10 @@
 <link rel="stylesheet" href="css/app.css">
 <style>
   body{ background:#0e1f3c; color:#f6f3ec; min-height:100vh; display:flex; align-items:center; justify-content:center; }
-  .hero{ max-width:820px; padding:48px 20px; text-align:center; }
+  .hero{ max-width:820px; min-width:0; padding:48px 20px; text-align:center; }   /* min-width:0: a phone is narrower than the two buttons side by side */
   .brand{ font-weight:900; letter-spacing:.32em; color:#d4a017; font-size:15px; }
+  .brand span{ white-space:nowrap; }
+  @media (max-width:560px){ .brand{ font-size:13px; letter-spacing:.26em; } .brand span{ display:block; } .brand .dot{ display:none; } }
   h1{ font-family:Georgia, "Times New Roman", serif; font-weight:700; font-size:clamp(50px, 9.5vw, 100px);
       letter-spacing:.02em; line-height:.95; margin:14px 0 8px; }
   .tag{ font-size:13px; letter-spacing:.34em; text-transform:uppercase; color:#a9b6cc; }
@@ -24,7 +26,7 @@
 </head>
 <body>
 <div class="hero">
-  <div class="brand">4 LINKS · 1 CUSTOMER · NO TALKING</div>
+  <div class="brand"><span>4 LINKS · 1 CUSTOMER</span> <span class="dot">·</span> <span>NO EXCHANGE OF FIGURES</span></div>
   <h1>CHAIN REACTION</h1>
   <div class="tag">a supply chain experience</div>
   <div class="q">One link of the chain is yours.</div>

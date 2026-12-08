@@ -164,7 +164,8 @@ function rulesHTML(){
       + ' owed, per week' + twice + '.', true));
   }
   out.push(card('box', 'At the start', '<b>' + p.stock0[k] + '</b> ' + esc(u) + ' in stock; <b>' + p.flow0 + '</b> a week ordered, arriving and sold.'));
-  out.push(card('mute', 'No talking', 'The only message you send is your order. Keep your numbers to yourself.'));
+  /* the rule, as told everywhere (briefing, film, guide): players may talk, but figures travel through the tool only */
+  out.push(card('tool', 'Don\'t exchange figures', '<b>All the sharing happens in the tool</b>: the only message you send is your order.'));
   out.push(card('envelope', 'What you see', k === LINKS - 1 ? 'Your own link. You alone see what the clients buy.'
     : 'Your own link only: not the others\' stock, not what the clients buy.'));
   out.push(card('goal', 'The goal', 'The <b>lowest total cost for the whole chain</b>. Your chain wins or loses together.'));
