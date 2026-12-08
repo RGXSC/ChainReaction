@@ -5,6 +5,7 @@ login: sessionStorage), sharing the match through localStorage. Checks:
   - super admin set-up with a plain login; a new match with its chains and
     seat codes (CITY-1..CITY-4), Others wait unticked, codes shown before the start,
   - seat links sign in, a wrong password is refused,
+  - the order starts at 0, the arrows and Enter set it, and it is confirmed before it is sent,
   - week 1 is open before the start, week 2 waits for the start and for the
     whole chain; a seat waits for its partners,
   - a chain with three computer seats plays along with its one player,
@@ -81,7 +82,7 @@ async def week_steps(pg):
 async def order(pg, q):
     await week_steps(pg)
     if not await pg.query_selector('#in-order'): return False
-    await pg.fill('#in-order', str(q)); await pg.click('#b-order'); await pg.wait_for_timeout(90)
+    await pg.fill('#in-order', str(q)); await pg.click('#b-order'); await pg.click('#b-confirm'); await pg.wait_for_timeout(90)
     return True
 
 async def confirm(pg):
@@ -95,7 +96,7 @@ async def smart_order(pg):
     await week_steps(pg)
     if not await pg.query_selector('#in-order'): return False
     v = await pg.evaluate('(() => { const G = window.CR.G; const x = G.sim.links[G.link]; const w = G.week; return [x.inc[w], x.stock[w], x.back[w]]; })()')
-    await pg.fill('#in-order', str(human(None, *v))); await pg.click('#b-order'); await pg.wait_for_timeout(90)
+    await pg.fill('#in-order', str(human(None, *v))); await pg.click('#b-order'); await pg.click('#b-confirm'); await pg.wait_for_timeout(90)
     return True
 
 async def main():
@@ -198,6 +199,36 @@ async def main():
         check((await shop.inner_text('.end.clients .ask .q')).strip() == '4' and 'bags this week' in await shop.inner_text('.end.clients .ask'),
               'step 2: the clients ask for 4 bags this week')
         await P[f'{A}-1'].screenshot(path=str(OUT / '3-board-week1.png'))
+
+        print('\n— the order: 0 by default, the arrows and Enter, then a confirmation')
+        hub = P[f'{A}-3']
+        await week_steps(hub); await hub.wait_for_timeout(150)
+        check(await hub.input_value('#in-order') == '0', 'the order starts at 0')
+        for _ in range(5): await hub.keyboard.press('ArrowUp')
+        await hub.keyboard.press('ArrowDown')
+        check(await hub.input_value('#in-order') == '4', 'the up and down arrows set the number')
+        await hub.keyboard.press('Enter'); await hub.wait_for_timeout(50)
+        t = T(await hub.inner_text('#act'))
+        check(await hub.query_selector('#b-confirm') is not None and 'You order 4 bags from the Central warehouse' in t and 'cannot be changed' in t,
+              'Enter places the order: the player is asked to confirm it')
+        await hub.keyboard.press('Enter'); await hub.wait_for_timeout(50)
+        st = await state(hub)
+        check(await hub.query_selector('#b-confirm') is not None and st['next'][2] == 1, 'a second Enter straight away does not confirm: a double tap never sends an order')
+        await hub.keyboard.press('Escape'); await hub.wait_for_timeout(100)
+        check(await hub.query_selector('#b-confirm') is None and await hub.input_value('#in-order') == '4', 'Escape goes back to the number')
+        await hub.fill('#in-order', '6')
+        await order(P[f'{A}-1'], 4); await hub.wait_for_timeout(300)
+        check(await hub.input_value('#in-order') == '6', 'a partner orders, the board is redrawn: the number being typed stays')
+        await hub.fill('#in-order', '4'); await hub.click('#b-order'); await hub.wait_for_timeout(50)
+        await order(P[f'{A}-2'], 4); await hub.wait_for_timeout(300)
+        t = T(await hub.inner_text('#act'))
+        check(await hub.query_selector('#b-confirm') is not None and 'You order 4 bags' in t, 'and so does the confirmation')
+        await hub.screenshot(path=str(OUT / '3-order-confirm.png'))
+        await hub.click('#b-change'); await hub.wait_for_timeout(100)
+        check(await hub.input_value('#in-order') == '4', 'Change goes back to the number too')
+        await hub.click('#b-order'); await hub.click('#b-confirm'); await hub.wait_for_timeout(120)
+        st = await state(hub)
+        check(st['next'][2] == 2, 'confirmed: the order is sent')
 
         print('\n— week 1 before the start, then the chain clock')
         for s in [f'{A}-1', f'{A}-2', f'{A}-3']: await order(P[s], 4)

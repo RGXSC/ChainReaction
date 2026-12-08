@@ -42,6 +42,10 @@ const G = {
 let unsubs = [], unsubClock = null, beat = null, pushTimer = null, retryTimer = null, pushing = false;
 let fastTimer = null, histChart = null, endChart = null, lastWrite = 0;
 let saveState = 'ok', failingSince = 0, saveReason = '';
+/* the order being typed this week: what is in the field, and whether the player is on the confirmation.
+   Kept here because the band is redrawn whenever the chain moves (a partner's order arrives). */
+let draft = { week:0, value:'0', confirm:false, n:0, at:0 };
+const CONFIRM_MS = 400;             /* the Confirm button wakes up after this: a double click or a held Enter never confirms */
 
 /* ------------------------------------------------------------------ utils */
 function show(id){
@@ -330,19 +334,42 @@ function renderAction(sw, v, step, reason){
         + wk(p.ship[0]) + '.'
       : 'How many ' + esc(p.unit) + ' do you order from the ' + esc(supplierName(k)) + '? Your order reaches them in ' + wk(p.info[k])
         + '; the goods take ' + wk(p.ship[k]) + ' more.';
-    a.innerHTML = '<div class="a-txt"><p>' + q + '</p></div>'
-      + '<div><div class="orderrow"><button type="button" id="b-minus" aria-label="One less">−</button>'
-      + '<input type="number" id="in-order" min="0" max="999" step="1" inputmode="numeric" placeholder="?" aria-label="Your order">'
-      + '<button type="button" id="b-plus" aria-label="One more">+</button></div>'
-      + '<p id="order-err" class="err hidden"></p></div>'
-      + '<div class="actions"><button class="btn-primary btn-xl" id="b-order" type="button">Place the order</button></div>';
-    const inp = $('in-order');
-    const nudge = (d) => { const n = Math.max(0, Math.min(999, (Math.floor(Number(inp.value)) || 0) + d)); inp.value = n; inp.focus(); };
-    $('b-minus').onclick = () => nudge(-1);
-    $('b-plus').onclick = () => nudge(1);
-    $('b-order').onclick = () => submitOrder(v);
-    inp.addEventListener('keydown', (e) => { if(e.key === 'Enter'){ e.preventDefault(); submitOrder(v); } });
-    setTimeout(() => { if(document.activeElement === document.body || !document.activeElement) inp.focus(); }, 30);
+    if(draft.week !== v.week) draft = { week:v.week, value:'0', confirm:false, n:0, at:0 };
+    if(draft.confirm){
+      /* the confirmation: an order, once sent, is never changed */
+      const n = draft.n;
+      const x = G.sim.links[k];
+      let seen = G.params.flow0;
+      for(let w = 1; w <= v.week; w++) seen = Math.max(seen, x.inc[w] || 0, x.order[w] || 0);
+      /* a typo guard, not advice: only an order far above anything seen so far */
+      const big = n >= 40 && n > 5 * seen ? '<p class="err" style="margin-top:6px;">That is a lot more than ever before.</p>' : '';
+      a.innerHTML = '<div class="a-txt"><p>' + (k === 0 ? 'You put ' + u(n) + ' into production.' : 'You order ' + u(n) + ' from the ' + esc(supplierName(k)) + '.')
+        + '</p><p class="small muted">Once confirmed, an order cannot be changed.</p>' + big + '</div>'
+        + '<div class="eq sure"><span class="op">Your order</span><b id="sure-n">' + fmt(n) + '</b><span class="op">' + esc(unitN(n)) + '</span></div>'
+        + '<div class="actions"><button class="btn-xl" id="b-change" type="button">Change</button>'
+        + '<button class="btn-primary btn-xl" id="b-confirm" type="button">Confirm</button></div>';
+      const ok = $('b-confirm');
+      const wake = () => { if(!ok.isConnected) return; ok.disabled = false; const f = document.activeElement; if(!f || f === document.body) ok.focus(); };
+      const left = CONFIRM_MS - (performance.now() - draft.at);
+      if(left > 0){ ok.disabled = true; setTimeout(wake, left); } else setTimeout(wake, 0);
+      ok.onclick = () => { if(draft.confirm && draft.week === v.week) placeOrder(v.week, draft.n); };
+      $('b-change').onclick = () => { draft.confirm = false; render(); };
+    }else{
+      a.innerHTML = '<div class="a-txt"><p>' + q + '</p></div>'
+        + '<div><div class="orderrow"><button type="button" id="b-minus" aria-label="One less">−</button>'
+        + '<input type="number" id="in-order" min="0" max="999" step="1" inputmode="numeric" value="' + esc(draft.value) + '" aria-label="Your order">'
+        + '<button type="button" id="b-plus" aria-label="One more">+</button></div>'
+        + '<p class="orderkeys"><kbd>↑</kbd><kbd>↓</kbd><span>change the number</span><kbd>Enter</kbd><span>place the order</span></p>'
+        + '<p id="order-err" class="err hidden"></p></div>'
+        + '<div class="actions"><button class="btn-primary btn-xl" id="b-order" type="button">Place the order</button></div>';
+      const inp = $('in-order');
+      inp.addEventListener('input', () => { draft.value = inp.value; });
+      inp.addEventListener('focus', () => { try{ inp.select(); }catch(e){} });
+      $('b-minus').onclick = () => nudgeOrder(-1);
+      $('b-plus').onclick = () => nudgeOrder(1);
+      $('b-order').onclick = () => askOrder(v);
+      setTimeout(() => { if(inp.isConnected && (document.activeElement === document.body || !document.activeElement)) inp.focus(); }, 30);
+    }
   }
   const nx = $('b-next');
   if(nx){ nx.onclick = () => advance(); setTimeout(() => nx.focus(), 30); }
@@ -387,8 +414,18 @@ function advance(){
   saveStep();
   render();
 }
-async function submitOrder(v){
+/* one more or one less (the - and + buttons, the up and down arrows) */
+function nudgeOrder(d){
+  const inp = $('in-order'); if(!inp) return;
+  const n = Math.max(0, Math.min(999, (Math.floor(Number(inp.value)) || 0) + d));
+  inp.value = n; draft.value = String(n);
+  $('order-err').classList.add('hidden');
+  if(document.activeElement !== inp) inp.focus(); else try{ inp.select(); }catch(e){}
+}
+/* "Place the order": the number is checked, then the player is asked to confirm it */
+function askOrder(v){
   const inp = $('in-order'), err = $('order-err');
+  if(!inp) return;
   const raw = String(inp.value).trim();
   const n = Number(raw);
   err.classList.add('hidden');
@@ -396,20 +433,12 @@ async function submitOrder(v){
     err.textContent = 'Type a whole number, 0 or more.'; err.classList.remove('hidden'); inp.focus(); return;
   }
   if(n > 999){ err.textContent = 'At most 999 at a time.'; err.classList.remove('hidden'); inp.focus(); return; }
-  /* a typo guard, not advice: only an order far above anything seen so far */
-  const x = G.sim.links[G.link];
-  let seen = G.params.flow0;
-  for(let w = 1; w <= v.week; w++) seen = Math.max(seen, x.inc[w] || 0, x.order[w] || 0);
-  if(n >= 40 && n > 5 * seen && !inp.dataset.sure){
-    err.innerHTML = '<b>' + fmt(n) + ' ' + esc(unitN(n)) + '</b> — that is a lot more than ever before. Press the button again to confirm.';
-    err.classList.remove('hidden'); inp.dataset.sure = '1';
-    inp.addEventListener('input', () => { delete inp.dataset.sure; }, { once:true });
-    return;
-  }
-  placeOrder(v.week, n);
+  draft.value = String(n); draft.n = n; draft.confirm = true; draft.at = performance.now();
+  render();
 }
 function placeOrder(w, n){
   stopFast();
+  draft = { week:0, value:'0', confirm:false, n:0, at:0 };
   if(G.mode === 'solo'){
     G.solo.orders[w] = n;
     saveSolo();
@@ -434,12 +463,23 @@ $('g-fast').addEventListener('change', (e) => {
   if(!G.fast) stopFast();
   render();
 });
+/* the keyboard: Enter is the button of the step; at step 4 the arrows set the order, Enter places it,
+   Enter again confirms it and Escape goes back to change it */
 document.addEventListener('keydown', (e) => {
-  if(e.key !== 'Enter' || $('screen-game').classList.contains('hidden')) return;
+  if($('screen-game').classList.contains('hidden')) return;
   if(document.querySelector('.modal-back') || tourOn) return;
-  const t = e.target;
-  if(t && (t.tagName === 'INPUT' || t.tagName === 'BUTTON' || t.tagName === 'SUMMARY')) return;
-  const nx = $('b-next'); if(nx){ e.preventDefault(); nx.click(); }
+  const t = e.target, tag = t && t.tagName, inp = $('in-order');
+  if(e.key === 'Enter' && e.repeat){ e.preventDefault(); return; }       /* a held key never walks through the steps */
+  if(inp && (e.key === 'ArrowUp' || e.key === 'ArrowDown')){
+    if(tag === 'SELECT' || tag === 'TEXTAREA' || (tag === 'INPUT' && t !== inp && t.type !== 'checkbox')) return;
+    e.preventDefault(); nudgeOrder(e.key === 'ArrowUp' ? 1 : -1); return;
+  }
+  if(e.key === 'Escape' && $('b-change')){ e.preventDefault(); $('b-change').click(); return; }
+  if(e.key !== 'Enter') return;
+  if(inp && t === inp){ e.preventDefault(); $('b-order').click(); return; }
+  if(tag === 'INPUT' || tag === 'BUTTON' || tag === 'SUMMARY') return;
+  const nx = $('b-next') || $('b-order') || $('b-confirm');
+  if(nx && !nx.disabled){ e.preventDefault(); nx.click(); }
 });
 
 /* --------------------------------------------------------- the ledger */
@@ -601,6 +641,8 @@ window.addEventListener('resize', fitBend);
    heading (into the stock, to the supplier, to the customer); a new one
    comes from where it set off. */
 const still = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+/* a phone or a tablet: no arrow keys, no Enter key to talk about */
+const noKeys = () => !!(window.matchMedia && window.matchMedia('(hover:none), (pointer:coarse)').matches);
 function boardShot(){
   const host = $('lanes');
   if(!host || !host.firstChild || $('screen-game').classList.contains('hidden') || G.shown === undefined) return null;
@@ -685,7 +727,11 @@ function tourSteps(){
       : last ? 'The ' + supplierName(k) + ' supplies you; you sell to the ' + p.customer.toLowerCase() + '.'
       : 'The ' + supplierName(k) + ' supplies you; the ' + customerName(k) + ' orders from you.') });
   T.push({ t:['.weekbox', '.kpis'], h:'Your week, in numbers', p:'The week being played, your stock, what you owe (your backlog), the cost of this week and your total so far.' });
-  T.push({ t:['#action'], h:'Four steps a week', p:'Goods in, order in, ' + (last ? 'sell' : 'ship') + ', your order. This band tells you what happens at each step; its button takes you to the next one. At step 4 you type your order.' });
+  T.push({ t:['#action'], h:'Four steps a week', p:'Goods in, order in, ' + (last ? 'sell' : 'ship') + ', your order. This band tells you what happens at each step; its button takes you to the next one.' });
+  T.push({ t:['#g-steps .step[data-s="4"]'], h:'Step 4: your order', demo:true, p:noKeys()
+    ? 'Your order starts at 0. Set the number with − and +, or type it. You place the order, then you confirm it: after that, it cannot be changed.'
+    : 'Your order starts at 0. Set the number with the ↑ and ↓ keys, or type it, or use − and +. Enter places the order, then you confirm it: '
+      + 'after that, it cannot be changed.' });
   if(maker){
     T.push({ t:['[data-tour="line"]'], h:'Your production line', p:'What you order is planned on the top row' + (p.info[0] ? ' for ' + wk(p.info[0]) : '')
       + ', then produced along the bottom row for ' + wk(p.ship[0]) + ', and lands in your stock. Every week, each piece moves one place.' });
@@ -714,7 +760,7 @@ function startTour(){
   const root = document.createElement('div');
   root.id = 'tour';
   root.innerHTML = '<div class="spot"></div><div class="pop" role="dialog" aria-modal="true" aria-labelledby="tour-h"><div class="k" id="tour-k"></div>'
-    + '<h3 id="tour-h"></h3><p id="tour-p"></p><div class="row"><button type="button" class="btn-ghost" id="tour-skip">Skip the tour</button><span class="sp"></span>'
+    + '<h3 id="tour-h"></h3><p id="tour-p"></p><div id="tour-demo"></div><div class="row"><button type="button" class="btn-ghost" id="tour-skip">Skip the tour</button><span class="sp"></span>'
     + '<button type="button" id="tour-back">Back</button><button type="button" class="btn-primary" id="tour-next">Next</button></div></div>';
   document.body.appendChild(root);
   const spot = root.querySelector('.spot'), pop = root.querySelector('.pop');
@@ -736,12 +782,35 @@ function startTour(){
     left = Math.max(10, Math.min(W - pw - 10, left));
     Object.assign(pop.style, { left:left + 'px', top:Math.max(10, top) + 'px' });
   };
+  /* the order keys, played in a loop: up to 5, down to 4, Enter places it, Enter confirms it */
+  let demoTimer = null;
+  const demo = (on) => {
+    clearInterval(demoTimer); demoTimer = null;
+    const host = root.querySelector('#tour-demo');
+    if(!on){ host.innerHTML = ''; return; }
+    const touch = noKeys();
+    host.innerHTML = '<div class="keydemo" aria-hidden="true"><div class="kd-box"><b>0</b><small>your order</small></div>'
+      + '<div class="kd-row"><kbd data-k="up">' + (touch ? '+' : '↑') + '</kbd><kbd data-k="down">' + (touch ? '−' : '↓') + '</kbd><span>set the number</span></div>'
+      + '<div class="kd-row"><kbd data-k="enter">' + (touch ? 'Place the order' : 'Enter') + '</kbd><span>' + (touch ? 'then confirm' : 'place it, then confirm') + '</span></div></div>';
+    const boxEl = host.querySelector('.kd-box'), num = boxEl.querySelector('b'), cap = boxEl.querySelector('small');
+    const F = [['', 0, '', 'your order'], ['up', 1], ['up', 2], ['up', 3], ['up', 4], ['up', 5], ['down', 4],
+               ['enter', 4, 'ask', 'confirm?'], ['enter', 4, 'sent', 'ordered'], ['', 4, 'sent', 'ordered']];
+    const frame = (f) => {
+      host.querySelectorAll('kbd').forEach((kb) => kb.classList.toggle('on', kb.dataset.k === f[0]));
+      num.textContent = f[1]; boxEl.className = 'kd-box' + (f[2] ? ' ' + f[2] : ''); cap.textContent = f[3] || 'your order';
+      if(f[0]) setTimeout(() => host.querySelectorAll('kbd').forEach((kb) => kb.classList.remove('on')), 260);
+    };
+    if(still()){ frame(['', 4, '', 'your order']); return; }
+    let j = 0; frame(F[0]);
+    demoTimer = setInterval(() => { j = (j + 1) % F.length; frame(F[j]); }, 620);
+  };
   const go = (n) => {
     i = Math.max(0, Math.min(steps.length - 1, n));
     const x = steps[i];
     root.querySelector('#tour-k').textContent = (i + 1) + ' of ' + steps.length;
     root.querySelector('#tour-h').textContent = x.h;
     root.querySelector('#tour-p').textContent = x.p;
+    demo(!!x.demo);
     root.querySelector('#tour-back').disabled = i === 0;
     root.querySelector('#tour-next').textContent = i === steps.length - 1 ? 'Start playing' : 'Next';
     const el = document.querySelector(x.t[x.t.length - 1]);
@@ -751,7 +820,7 @@ function startTour(){
     root.querySelector('#tour-next').focus();
   };
   const end = () => {
-    tourOn = false; root.remove();
+    tourOn = false; clearInterval(demoTimer); root.remove();
     window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); document.removeEventListener('keydown', onKey, true);
     window.scrollTo({ top:0, behavior:still() ? 'auto' : 'smooth' });
     render();

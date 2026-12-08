@@ -60,7 +60,7 @@ async def smart_order(pg):
     await week_steps(pg)
     if not await pg.query_selector('#in-order'): return False
     v = await pg.evaluate('(() => { const G = window.CR.G; const x = G.sim.links[G.link]; const w = G.week; return [x.inc[w], x.stock[w], x.back[w]]; })()')
-    await pg.fill('#in-order', str(human(*v, ALPHA.get(pg, 0.5)))); await pg.click('#b-order'); await pg.wait_for_timeout(90)
+    await pg.fill('#in-order', str(human(*v, ALPHA.get(pg, 0.5)))); await pg.click('#b-order'); await pg.click('#b-confirm'); await pg.wait_for_timeout(90)
     return True
 
 async def confirm(pg):
@@ -131,6 +131,7 @@ async def main():
             await P[s].fill('#in-name', names[i]); await P[s].click('#btn-board'); await P[s].wait_for_timeout(150)
         first = P[seats[0]]
         await first.wait_for_timeout(900)
+        # the tour's fourth step: the order and its keys
         await first.click('#tour-next'); await first.click('#tour-next'); await first.click('#tour-next'); await first.wait_for_timeout(600)
         await shot(first, '08-tour')
         await first.click('#tour-skip'); await first.wait_for_timeout(600)

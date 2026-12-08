@@ -158,8 +158,11 @@ async def main():
                 await g.click('#b-next'); await cap(3, '<b>Ship.</b> You send what you can. What you cannot send stays owed.'); await spot(['[data-me]', '[data-track="ship"]']); await s.hold(5.0)
                 # 4. your order
                 await g.click('#b-next'); await cap(4, '<b>Your order.</b> You decide how much to ask your supplier for.'); await spot(['#action']); await s.hold(3.0)
-                await g.fill('#in-order', '4'); await s.hold(1.4)
-                await g.click('#b-order'); await spot(None)
+                await cap(4, 'It starts at 0. <b>↑</b> and <b>↓</b> set the number, <b>Enter</b> places it.')
+                for _ in range(4): await g.keyboard.press('ArrowUp'); await s.hold(0.5)
+                await s.hold(1.6)
+                await g.keyboard.press('Enter'); await cap(4, 'Then you <b>confirm</b> it. After that, an order cannot be changed.'); await s.hold(3.6)
+                await g.click('#b-confirm'); await spot(None)
                 await cap(None, 'Then a new week starts: everything on its way moves <b>one place</b>.'); await s.hold(4.8)
                 await cap(None, '<b>Orders and goods take time to travel.</b> Your briefing tells you how long.'); await spot(['[data-track="oout"]', '[data-track="in"]']); await s.hold(4.8)
                 await spot(None); await veil(True); await s.hold(0.5)

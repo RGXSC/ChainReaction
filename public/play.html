@@ -154,6 +154,16 @@
   .orderrow input{ font-size:30px; min-height:60px; }
   .orderrow button{ min-height:60px; font-size:24px; padding:0; }
   #order-err{ margin:8px 0 0; }
+  /* the keys that set the order (hidden where there is no keyboard), and the confirmation */
+  kbd{ display:inline-block; min-width:26px; padding:1px 7px; border:1.5px solid var(--line); border-bottom-width:3px; border-radius:6px; background:#fff;
+       font:700 13.5px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif; text-align:center; color:var(--ink); }
+  .orderkeys{ display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin:8px 0 0 !important; font-size:13.5px; color:var(--ink-soft); }
+  .orderkeys span{ margin-right:8px; }
+  @media (hover:none), (pointer:coarse){ .orderkeys{ display:none; } }
+  #action .eq.sure{ justify-content:center; align-items:baseline; border-style:solid; border-color:var(--accent); background:#fff; }
+  #action .eq.sure b{ font-size:34px; line-height:1; }
+  #action .actions #b-confirm{ flex:2; }
+  #action .actions #b-confirm:disabled{ opacity:.55; }
   .dots{ display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
   .dots span{ display:inline-flex; align-items:center; gap:6px; font-size:13.5px; font-weight:700; color:var(--ink-soft);
               padding:3px 10px 3px 6px; border-radius:999px; background:#f2f4f7; }
@@ -299,6 +309,17 @@
   #tour .pop .k{ font-size:11.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); margin-bottom:6px; }
   #tour .pop h3{ font-size:20px; margin:0 0 6px; }
   #tour .pop p{ margin:0 0 14px; font-size:16px; }
+  /* the tour's small demonstration of the order keys */
+  .keydemo{ display:grid; grid-template-columns:96px minmax(0, 1fr); gap:6px 14px; align-items:center; margin:0 0 14px; padding:12px; border-radius:12px; background:#f6f8fa; border:1.5px solid var(--line-soft); }
+  .keydemo .kd-box{ grid-row:1 / span 2; height:84px; border-radius:10px; border:2px solid var(--line); background:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; transition:border-color .2s, background .2s; }
+  .keydemo .kd-box b{ font-size:34px; line-height:1; font-variant-numeric:tabular-nums; }
+  .keydemo .kd-box small{ font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft); margin-top:6px; }
+  .keydemo .kd-box.ask{ border-color:var(--accent); }
+  .keydemo .kd-box.sent{ border-color:var(--live); background:#eef8f2; }
+  .keydemo .kd-box.sent small{ color:var(--live); }
+  .keydemo .kd-row{ display:flex; align-items:center; gap:6px; font-size:14.5px; color:var(--ink); }
+  .keydemo kbd{ min-width:32px; font-size:15px; padding:2px 8px; transition:background .12s, color .12s, border-color .12s, transform .12s; }
+  .keydemo kbd.on{ background:var(--accent); border-color:var(--accent); color:var(--accent-ink); transform:translateY(2px); }
   #tour .pop .row{ display:flex; gap:8px; align-items:center; }
   #tour .pop .row .sp{ flex:1; }
   #tour .pop button{ min-height:44px; padding:8px 16px; }
