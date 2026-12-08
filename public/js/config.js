@@ -7,22 +7,23 @@
    project, and the Firestore security rules (firestore.rules) are what
    protect the data.
 
-   While apiKey is still "PASTE-…", every page runs in LOCAL DEMO MODE:
-   the data lives in this browser only (several tabs of the same browser can
-   play together), which is how the game is tested without a project.
-   Add ?backend=local to any URL to force that mode on a configured site.
+   Project: chain-reaction-rg (https://chain-reaction-rg.web.app).
+   With apiKey set to "PASTE-…", every page runs in LOCAL DEMO MODE: the
+   data lives in this browser only (several tabs of the same browser can
+   play together). Add ?backend=local to any URL to force that mode on the
+   live site. The tests and the offline practice file always use it.
    ========================================================================= */
 export const FIREBASE_CONFIG = {
-  apiKey: 'PASTE-YOUR-API-KEY',
-  authDomain: 'PASTE.firebaseapp.com',
-  projectId: 'PASTE',
-  storageBucket: 'PASTE.firebasestorage.app',
-  messagingSenderId: 'PASTE',
-  appId: 'PASTE'
+  apiKey: 'AIzaSyCBbmzvktFn9B_Bx9X0wsx3FCfk4E6XeHc',
+  authDomain: 'chain-reaction-rg.firebaseapp.com',
+  projectId: 'chain-reaction-rg',
+  storageBucket: 'chain-reaction-rg.firebasestorage.app',
+  messagingSenderId: '1037355811497',
+  appId: '1:1037355811497:web:6df7e2354da8667fac5fb8'
 };
 
 /* The short address shown on the seat cards and in the seat links. Any of
    the project's own addresses is replaced by it; elsewhere (a local test)
-   the page's own address is kept. Fill in once the project exists. */
-export const PUBLIC_HOST = '';
-export const PROJECT_HOSTS = [];
+   the page's own address is kept. */
+export const PUBLIC_HOST = 'chain-reaction-rg.web.app';
+export const PROJECT_HOSTS = ['chain-reaction-rg.web.app', 'chain-reaction-rg.firebaseapp.com'];
