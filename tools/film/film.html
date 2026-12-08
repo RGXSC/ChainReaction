@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chain Reaction — intro film, drawn scenes</title>
+<style>
+  /* 1440 x 810 CSS px, filmed at 4/3 = 1920 x 1080 */
+  :root{ --navy:#0e1f3c; --navy2:#152a4d; --line:#26406b; --gold:#d4a017; --ink:#f6f3ec; --soft:#a9b6cc; }
+  *{ box-sizing:border-box; }
+  html, body{ margin:0; width:1440px; height:810px; overflow:hidden; background:var(--navy); color:var(--ink);
+              font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .scene{ position:absolute; inset:0; display:none; }
+  .scene.on{ display:block; }
+  .scene:not(.on) *{ animation:none !important; }
+  .scene.out{ animation:out .45s ease-in both; }
+  @keyframes out{ to{ opacity:0; } }
+  @keyframes up{ from{ opacity:0; transform:translateY(22px); } to{ opacity:1; transform:none; } }
+  @keyframes fade{ from{ opacity:0; } to{ opacity:1; } }
+  @keyframes pop{ 0%{ opacity:0; transform:scale(.6); } 70%{ transform:scale(1.06); } 100%{ opacity:1; transform:none; } }
+  .up{ animation:up .7s cubic-bezier(.2,.7,.2,1) both; animation-delay:var(--d, 0s); }
+  .fade{ animation:fade .7s ease both; animation-delay:var(--d, 0s); }
+  .pop{ animation:pop .55s cubic-bezier(.2,.7,.2,1) both; animation-delay:var(--d, 0s); }
+
+  .brand{ font-weight:900; letter-spacing:.32em; color:var(--gold); }
+  .tag{ letter-spacing:.34em; text-transform:uppercase; color:var(--soft); }
+  h1{ margin:0; font-weight:800; letter-spacing:-.02em; }
+  .center{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+  .kicker{ font-size:17px; font-weight:800; letter-spacing:.3em; text-transform:uppercase; color:var(--gold); }
+  .title{ font-size:62px; line-height:1.08; margin:14px 0 0; font-weight:800; letter-spacing:-.02em; }
+  .sub{ font-size:30px; color:#dfe6f2; margin-top:18px; font-weight:500; }
+  .sub b{ color:#fff; font-weight:800; }
+  .top{ position:absolute; left:0; right:0; top:74px; text-align:center; }
+  .bottom{ position:absolute; left:0; right:0; bottom:84px; text-align:center; }
+
+  /* 1. the title */
+  #s-title .brand{ font-size:26px; }
+  #s-title h1{ font-family:Georgia, "Times New Roman", serif; font-size:132px; letter-spacing:.02em; line-height:.95; margin:22px 0 16px; }
+  #s-title .tag{ font-size:19px; }
+  #s-title .for{ margin-top:54px; font-size:27px; color:#dfe6f2; }
+
+  /* the chain, drawn */
+  .chain{ position:absolute; left:90px; right:90px; top:316px; display:flex; align-items:flex-start; justify-content:space-between; }
+  .node{ width:190px; display:flex; flex-direction:column; align-items:center; gap:14px; text-align:center; font-weight:700; font-size:23px; color:#dfe6f2; }
+  .node .ic{ width:118px; height:118px; border-radius:50%; display:grid; place-items:center; background:var(--navy2); border:3px solid var(--line); color:#dfe6f2; }
+  .node.cust .ic{ background:transparent; border-style:dashed; }
+  .node .you{ font-size:14px; font-weight:900; letter-spacing:.16em; text-transform:uppercase; color:var(--gold); height:18px; margin-top:-6px; opacity:0; }
+  .arr{ flex:1; height:118px; display:flex; align-items:center; justify-content:center; color:#51648a; font-size:44px; }
+  .flow{ position:absolute; left:170px; right:170px; height:46px; display:flex; align-items:center; gap:18px; font-size:22px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+  .flow .bar{ flex:1; height:4px; border-radius:2px; position:relative; }
+  .flow.goods{ top:500px; color:#7fd6b0; }
+  .flow.goods .bar{ background:linear-gradient(90deg, rgba(127,214,176,.15), #7fd6b0); }
+  .flow.goods .bar:after{ content:''; position:absolute; right:-2px; top:-9px; border-left:18px solid #7fd6b0; border-top:11px solid transparent; border-bottom:11px solid transparent; }
+  .flow.orders{ top:252px; color:var(--gold); flex-direction:row-reverse; }
+  .flow.orders .bar{ background:linear-gradient(270deg, rgba(212,160,23,.15), var(--gold)); }
+  .flow.orders .bar:after{ content:''; position:absolute; left:-2px; top:-9px; border-right:18px solid var(--gold); border-top:11px solid transparent; border-bottom:11px solid transparent; }
+  @keyframes wipeR{ from{ clip-path:inset(0 100% 0 0); } to{ clip-path:inset(0 -30px 0 0); } }
+  @keyframes wipeL{ from{ clip-path:inset(0 0 0 100%); } to{ clip-path:inset(0 0 0 -30px); } }
+  .flow.goods{ animation:wipeR 1.3s cubic-bezier(.3,.6,.2,1) both; animation-delay:var(--d); }
+  .flow.orders{ animation:wipeL 1.3s cubic-bezier(.3,.6,.2,1) both; animation-delay:var(--d); }
+
+  /* 3. one link is yours */
+  @keyframes dim{ to{ opacity:.32; } }
+  @keyframes mine{ to{ background:var(--gold); border-color:var(--gold); color:#1a1205; transform:scale(1.14); } }
+  @keyframes show{ to{ opacity:1; } }
+  #s-yours .node:not(.me){ animation:dim .6s ease both; animation-delay:1.1s; }
+  #s-yours .arr{ animation:dim .6s ease both; animation-delay:1.1s; }
+  #s-yours .node.me .ic{ animation:mine .6s cubic-bezier(.2,.7,.2,1) both; animation-delay:1.1s; }
+  #s-yours .node.me{ color:#fff; }
+  #s-yours .node.me .you{ animation:show .5s ease both; animation-delay:1.5s; }
+
+  /* 5. costs */
+  .cards{ position:absolute; left:150px; right:150px; top:262px; display:grid; grid-template-columns:1fr 1fr; gap:44px; }
+  .cardx{ background:var(--navy2); border:2px solid var(--line); border-radius:22px; padding:34px 36px 36px; text-align:left; }
+  .cardx .ic{ width:76px; height:76px; border-radius:18px; display:grid; place-items:center; background:#1d3a66; color:#9fd0ee; margin-bottom:20px; }
+  .cardx.hot .ic{ background:#4a2318; color:#ff9d7e; }
+  .cardx h2{ margin:0 0 8px; font-size:36px; font-weight:800; letter-spacing:-.01em; }
+  .cardx p{ margin:0; font-size:25px; color:#dfe6f2; line-height:1.35; }
+  .cardx .x{ display:inline-block; margin-top:18px; font-size:22px; font-weight:900; letter-spacing:.08em; padding:6px 16px; border-radius:999px; background:#1d3a66; color:#9fd0ee; }
+  .cardx.hot .x{ background:var(--gold); color:#1a1205; }
+
+  /* 6. the goal */
+  #s-goal .chain{ top:400px; }
+  #s-goal .node .ic{ width:96px; height:96px; }
+  #s-goal .arr{ height:96px; }
+  .together{ position:absolute; left:66px; right:334px; top:372px; height:216px; border:3px solid var(--gold); border-radius:46px; }
+
+  /* 7. the end */
+  .todo{ display:flex; gap:26px; justify-content:center; margin-top:44px; }
+  .todo div{ background:var(--navy2); border:2px solid var(--line); border-radius:18px; padding:22px 30px; font-size:27px; font-weight:700; display:flex; align-items:center; gap:16px; }
+  .todo div i{ font-style:normal; width:44px; height:44px; border-radius:50%; background:var(--gold); color:#1a1205; font-weight:900; display:grid; place-items:center; font-size:22px; }
+</style>
+</head>
+<body>
+
+<section class="scene" id="s-title">
+  <div class="center">
+    <div class="brand fade" style="--d:.2s">4 LINKS · 1 CUSTOMER · NO TALKING</div>
+    <h1 class="up" style="--d:.5s">CHAIN REACTION</h1>
+    <div class="tag fade" style="--d:1.1s">a supply chain experience</div>
+    <div class="for up" style="--d:1.9s">How to play</div>
+  </div>
+</section>
+
+<section class="scene" id="s-chain">
+  <div class="top"><div class="kicker fade" style="--d:.1s">The game</div><div class="title up" style="--d:.25s">One chain. Four links.</div></div>
+  <div class="flow orders" style="--d:5.2s"><span>Orders travel up</span><span class="bar"></span></div>
+  <div class="chain" data-chain></div>
+  <div class="flow goods" style="--d:3.3s"><span>Goods travel down</span><span class="bar"></span></div>
+  <div class="bottom"><div class="sub up" style="--d:6.6s">Each link buys from the one before it, and sells to the next.</div></div>
+</section>
+
+<section class="scene" id="s-yours">
+  <div class="top"><div class="kicker fade" style="--d:.1s">Your role</div><div class="title up" style="--d:.25s">One link is yours.</div></div>
+  <div class="chain" data-chain data-me="2" data-still></div>
+  <div class="bottom"><div class="sub up" style="--d:2.3s">You see <b>your own link only</b>.</div>
+    <div class="sub up" style="--d:4.2s;margin-top:10px;">No talking: <b>your order is your only message</b>.</div></div>
+</section>
+
+<section class="scene" id="s-costs">
+  <div class="top"><div class="kicker fade" style="--d:.1s">The costs</div><div class="title up" style="--d:.25s">Two things cost money, every week.</div></div>
+  <div class="cards">
+    <div class="cardx up" style="--d:1.2s"><div class="ic" data-ic="box" data-size="42"></div><h2>What you keep in stock</h2><p>Every unit sitting in your stock costs you each week.</p><span class="x">COST × 1</span></div>
+    <div class="cardx hot up" style="--d:3s"><div class="ic" data-ic="alert" data-size="42"></div><h2>What you owe</h2><p>Every unit you could not ship is owed to your customer: your backlog.</p><span class="x pop" style="--d:4.4s">COST × 2</span></div>
+  </div>
+  <div class="bottom" style="bottom:70px;"><div class="sub up" style="--d:5.4s">Your briefing gives the numbers.</div></div>
+</section>
+
+<section class="scene" id="s-goal">
+  <div class="top"><div class="kicker fade" style="--d:.1s">The goal</div><div class="title up" style="--d:.25s">The lowest total cost<br>for the whole chain.</div></div>
+  <div class="together fade" style="--d:2.6s"></div>
+  <div class="chain" data-chain data-small></div>
+  <div class="bottom"><div class="sub up" style="--d:3.4s">Your chain <b>wins or loses together</b>.</div></div>
+</section>
+
+<section class="scene" id="s-end">
+  <div class="center">
+    <div class="kicker fade" style="--d:.1s">Your turn</div>
+    <div class="title up" style="--d:.3s">Ready to run your link?</div>
+    <div class="todo">
+      <div class="up" style="--d:1.2s"><i>1</i>Open your link</div>
+      <div class="up" style="--d:1.7s"><i>2</i>Read your briefing</div>
+      <div class="up" style="--d:2.2s"><i>3</i>Take the tour of the board</div>
+    </div>
+    <div class="brand fade" style="--d:3.4s;font-size:22px;margin-top:70px;">CHAIN REACTION</div>
+  </div>
+</section>
+
+<script>
+/* the game's own icons (js/icons.js) */
+const D = {
+  factory:  '<path d="M3 20.5h18"/><path d="M4 20.5V11l5 3.2V11l5 3.2V11l4 2.6"/><path d="M17.5 20.5V4.5h3v16"/>',
+  warehouse:'<path d="M3 10l9-6 9 6v10.5H3z"/><path d="M7 20.5v-7h10v7"/><path d="M7 16.5h10"/>',
+  hub:      '<rect x="3" y="8" width="18" height="12.5" rx="1.2"/><path d="M8 8V4.5h8V8"/><path d="M3 13h18"/><path d="M10.5 16h3"/>',
+  store:    '<path d="M4.2 9h15.6l-1.4-4.5H5.6z"/><path d="M5 9v11.5h14V9"/><path d="M10 20.5v-5h4v5"/><path d="M4.2 9c0 1.5 1.2 2.6 2.6 2.6S9.4 10.5 9.4 9c0 1.5 1.2 2.6 2.6 2.6s2.6-1.1 2.6-2.6c0 1.5 1.2 2.6 2.6 2.6s2.6-1.1 2.6-2.6"/>',
+  customers:'<circle cx="9" cy="8" r="3"/><path d="M3.5 19.5c.8-3.3 3-5.2 5.5-5.2s4.7 1.9 5.5 5.2"/><circle cx="17" cy="9" r="2.4"/><path d="M15.6 14.3c2.4.1 4.2 1.9 4.9 5"/>',
+  alert:    '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/>',
+  box:      '<path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"/>'
+};
+const icon = (n, s) => '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + D[n] + '</svg>';
+const LINKS = [['factory', 'Atelier'], ['warehouse', 'Central warehouse'], ['hub', 'Regional hub'], ['store', 'Boutique']];
+document.querySelectorAll('[data-chain]').forEach((host) => {
+  const me = host.dataset.me === undefined ? -1 : Number(host.dataset.me), still = host.dataset.still !== undefined, small = host.dataset.small !== undefined;
+  let h = '';
+  LINKS.forEach((l, k) => {
+    const d = still ? '' : ' style="--d:' + (0.9 + k * 0.45) + 's"';
+    h += '<div class="node' + (k === me ? ' me' : '') + (still ? '' : ' pop') + '"' + d + '><div class="ic">' + icon(l[0], small ? 46 : 56) + '</div><span>' + l[1] + '</span><span class="you">you</span></div>'
+      + '<div class="arr' + (still ? '' : ' fade') + '"' + (still ? '' : ' style="--d:' + (1.1 + k * 0.45) + 's"') + '>→</div>';
+  });
+  h += '<div class="node cust' + (still ? '' : ' pop') + '"' + (still ? '' : ' style="--d:2.7s"') + '><div class="ic">' + icon('customers', small ? 46 : 56) + '</div><span>Clients</span><span class="you"></span></div>';
+  host.innerHTML = h;
+});
+document.querySelectorAll('[data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic, Number(el.dataset.size) || 40); });
+/* the film: one scene on at a time */
+window.scene = (id) => { document.querySelectorAll('.scene').forEach((s) => { s.classList.remove('on', 'out'); }); if(id) document.getElementById(id).classList.add('on'); };
+window.sceneOut = (id) => document.getElementById(id).classList.add('out');
+</script>
+</body>
+</html>

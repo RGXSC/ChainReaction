@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chain Reaction — Facilitator guide</title>
+<style>
+  @page{ size:A4; margin:15mm 15mm 17mm; }
+  :root{ --ink:#12161b; --soft:#525c68; --line:#c6ced7; --line-soft:#e2e7ec; --accent:#12557f; --accent-soft:#e7f0f7;
+         --good:#0f6b45; --good-soft:#e5f2ea; --warn:#8a3115; --gold:#d4a017; --navy:#0e1f3c; }
+  *{ box-sizing:border-box; }
+  html{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  body{ margin:0; color:var(--ink); font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size:10.4pt; line-height:1.42; }
+  h1,h2,h3{ margin:0; font-weight:800; letter-spacing:-.015em; }
+  p{ margin:0 0 6pt; }
+  b, strong{ font-weight:700; }
+  .ui{ font-weight:700; white-space:nowrap; background:#f1f4f7; border:1px solid var(--line-soft); border-radius:4px; padding:0 4px; font-size:9.6pt; }
+  .url{ font-family:ui-monospace, Consolas, monospace; font-weight:700; font-size:9.6pt; color:var(--accent); white-space:nowrap; }
+
+  /* cover */
+  .cover{ background:var(--navy); color:#f6f3ec; border-radius:10px; padding:22pt 24pt 20pt; margin-bottom:14pt; }
+  .cover .b{ font-weight:900; letter-spacing:.32em; color:var(--gold); font-size:11pt; }
+  .cover .t{ font-size:8.5pt; letter-spacing:.3em; text-transform:uppercase; color:#a9b6cc; margin-top:2pt; }
+  .cover h1{ font-size:30pt; margin:16pt 0 4pt; letter-spacing:-.02em; }
+  .cover .s{ font-size:12.5pt; color:#dfe6f2; }
+  .cover .meta{ margin-top:16pt; display:flex; gap:22pt; font-size:9.6pt; color:#c9d3e4; }
+  .cover .meta b{ display:block; color:#fff; font-size:10.6pt; font-family:ui-monospace, Consolas, monospace; }
+
+  h2{ font-size:15.5pt; margin:15pt 0 6pt; padding-top:8pt; border-top:2px solid var(--ink); break-after:avoid; display:flex; align-items:baseline; gap:8pt; }
+  h2 .n{ color:var(--accent); font-variant-numeric:tabular-nums; }
+  h2.first{ border-top:none; padding-top:0; margin-top:0; }
+  h3{ font-size:11.5pt; margin:9pt 0 3pt; break-after:avoid; }
+  .lead{ font-size:11.2pt; color:var(--ink); }
+  ul, ol{ margin:0 0 6pt; padding-left:15pt; }
+  li{ margin-bottom:3pt; }
+  li::marker{ color:var(--accent); font-weight:700; }
+  .cols{ display:grid; grid-template-columns:1fr 1fr; gap:14pt; align-items:start; }
+  .cols.w60{ grid-template-columns:1.45fr 1fr; }
+  .cols.w40{ grid-template-columns:1fr 1.25fr; }
+  .page{ break-before:page; }
+  .keep{ break-inside:avoid; }
+
+  /* the chain */
+  .chain{ display:flex; align-items:center; gap:6pt; background:var(--navy); border-radius:8px; padding:7pt 10pt; margin:6pt 0 8pt; font-weight:700; font-size:9.6pt; color:#c9d3e4; }
+  .chain span{ white-space:nowrap; }
+  .chain .me{ background:var(--gold); color:#1a1205; border-radius:999px; padding:1pt 9pt; }
+  .chain .a{ color:#51648a; }
+  .chain .c{ border:1px dashed #51648a; border-radius:999px; padding:1pt 9pt; }
+  .chain .note{ margin-left:auto; font-weight:600; font-size:8.6pt; color:#a9b6cc; }
+
+  /* boxes */
+  .box{ border:1.5px solid var(--line-soft); border-radius:8px; padding:8pt 10pt; background:#fafbfc; break-inside:avoid; }
+  .box h3{ margin-top:0; }
+  .tip{ border:1.5px solid #dcc389; background:#fdf7e8; color:#4f3c10; border-radius:8px; padding:7pt 10pt; margin:6pt 0 8pt; break-inside:avoid; }
+  .tip b:first-child{ color:#7a5a12; }
+  .two{ display:grid; grid-template-columns:1fr 1fr; gap:10pt; margin:6pt 0 4pt; }
+  .addr{ border:1.5px solid var(--line-soft); border-radius:8px; padding:7pt 10pt; }
+  .addr .k{ font-size:8pt; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--soft); }
+  .addr .v{ font-family:ui-monospace, Consolas, monospace; font-weight:800; font-size:11pt; color:var(--accent); }
+  .addr p{ margin:2pt 0 0; font-size:9.2pt; color:var(--soft); }
+
+  /* the session at a glance */
+  .glance{ display:grid; grid-template-columns:repeat(4, 1fr); gap:8pt; margin:6pt 0 2pt; }
+  .glance div{ border:1.5px solid var(--line-soft); border-top:4px solid var(--accent); border-radius:8px; padding:7pt 9pt 8pt; font-size:9.4pt; color:var(--soft); break-inside:avoid; }
+  .glance div b{ display:block; color:var(--ink); font-size:10.6pt; margin-bottom:2pt; }
+  .glance div small{ display:block; font-size:8pt; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); margin-bottom:1pt; }
+  .glance div.go{ border-top-color:var(--good); }
+  .glance div.go small{ color:var(--good); }
+
+  /* figures */
+  figure{ margin:6pt 0 8pt; break-inside:avoid; }
+  figure img{ display:block; width:100%; border:1.5px solid var(--line); border-radius:8px; }
+  figure.dark img{ border-color:#0e1f3c; }
+  figcaption{ font-size:8.8pt; color:var(--soft); margin-top:3pt; }
+  figcaption b{ color:var(--ink); }
+  .narrow{ max-width:62%; }
+  .small-img{ max-width:46%; }
+
+  table{ width:100%; border-collapse:collapse; font-size:9.6pt; margin:4pt 0 8pt; }
+  th{ text-align:left; font-size:8pt; text-transform:uppercase; letter-spacing:.06em; color:var(--soft); padding:4pt 6pt; border-bottom:2px solid var(--line); }
+  td{ padding:4.5pt 6pt; border-bottom:1px solid var(--line-soft); vertical-align:top; }
+  td.n, th.n{ text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  tr{ break-inside:avoid; }
+  td:first-child{ font-weight:700; }
+  table.plain td:first-child{ font-weight:400; }
+  .steps{ counter-reset:s; list-style:none; padding:0; margin:4pt 0 6pt; }
+  .steps > li{ counter-increment:s; position:relative; padding-left:22pt; margin-bottom:5pt; break-inside:avoid; }
+  .steps > li:before{ content:counter(s); position:absolute; left:0; top:.5pt; width:15pt; height:15pt; border-radius:50%; background:var(--accent); color:#fff;
+                      font-weight:800; font-size:8.6pt; display:grid; place-items:center; }
+  .muted{ color:var(--soft); }
+  .foot{ margin-top:10pt; padding-top:6pt; border-top:1px solid var(--line-soft); font-size:8.8pt; color:var(--soft); }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="b">CHAIN REACTION</div>
+  <div class="t">a supply chain experience</div>
+  <h1>Facilitator guide</h1>
+  <div class="s">For admins: prepare, run and debrief a session.</div>
+  <div class="meta">
+    <div>Your console<b>chain-reaction-rg.web.app/admin</b></div>
+    <div>Players<b>chain-reaction-rg.web.app</b></div>
+    <div>Version<b style="font-family:inherit;">December 2026</b></div>
+  </div>
+</div>
+
+<h2 class="first">The game in one minute</h2>
+<p class="lead">Chain Reaction is a beer game set in a luxury supply chain. Each player runs <b>one link of a four-link chain</b>, on their own computer.</p>
+<div class="chain"><span>Atelier</span><span class="a">→</span><span>Central warehouse</span><span class="a">→</span><span class="me">Regional hub · you</span><span class="a">→</span><span>Boutique</span><span class="a">→</span><span class="c">Clients</span></div>
+<p class="muted" style="margin-top:-4pt;font-size:9.2pt;">Every player sees this band at the top of their page, with their own link highlighted.</p>
+<ul>
+  <li><b>Every week</b>, each link receives goods, receives an order, ships what it can, then orders from its supplier.</li>
+  <li><b>Everything takes time.</b> An order takes 2 weeks to reach the supplier, and goods take 2 weeks to arrive. The Atelier gets its production 4 weeks after ordering it.</li>
+  <li><b>Players see their own link only.</b> The single message they send is their order: no talking.</li>
+  <li><b>The goal is the lowest total cost for the whole chain.</b> Stock costs money every week; a unit owed to a customer (the backlog) costs twice as much.</li>
+  <li><b>A seat with no player is played by the computer</b>, which orders like a typical player.</li>
+</ul>
+
+<div class="two">
+  <div class="addr"><div class="k">Admins — your console</div><div class="v">chain-reaction-rg.web.app/admin</div><p>Matches, chains, seats, live screen, debrief.</p></div>
+  <div class="addr"><div class="k">Players</div><div class="v">chain-reaction-rg.web.app</div><p>Or their personal seat link, which signs them straight in. The players' pages never link to the console.</p></div>
+</div>
+
+<h3>A session at a glance</h3>
+<div class="glance">
+  <div><small>Before</small><b>Prepare</b>Create the match, check the parameters, send each player a seat link.</div>
+  <div><small>Welcome</small><b>Week 1</b>Players read their briefing, take the tour of the board and place their first order.</div>
+  <div class="go"><small>Play</small><b>Run the game</b>Start the game, watch the chains, unblock a seat when needed.</div>
+  <div><small>End</small><b>Debrief</b>Show the whole chain, walk through the five debrief steps, export the data.</div>
+</div>
+
+<h2><span class="n">1</span>Your account</h2>
+<div class="cols">
+  <ul>
+    <li>The <b>super admin</b> creates your account and gives you a login (for example <span class="url">marie</span>, or your e-mail address) and a password.</li>
+    <li>Sign in at <span class="url">chain-reaction-rg.web.app/admin</span>.</li>
+  </ul>
+  <ul>
+    <li>You see <b>the matches you run</b>: the ones you create, and the ones a colleague adds you to.</li>
+    <li><b>Forgotten password?</b> With an e-mail login, use <span class="ui">Forgotten password?</span> on the sign-in screen. With a plain login, ask the super admin for a new one.</li>
+  </ul>
+</div>
+
+<h2 class="page"><span class="n">2</span>Before the session: create the match</h2>
+<div class="cols w60">
+  <div>
+    <p>In the console, click <span class="ui">+ New match</span>.</p>
+    <ol class="steps">
+      <li><b>Name.</b> The date and the room help you find it again: “Ops seminar — 15 January — room A”.</li>
+      <li><b>Number of chains.</b> Players ÷ 4, rounded up; up to 15 chains. Each chain is named after a city.</li>
+      <li><b>Weeks.</b> 36 by default (8 to 60), hidden from players: people who know the end play the last weeks differently.</li>
+      <li><b>Product.</b> Leather goods, Champagne, Perfume, Watches, Jewelry or the classic beer game. The grey box sums up the lead times, the costs and the customer demand.</li>
+      <li><b>Played by the computer in every chain.</b> Tick a link when every chain is one player short: with 3 players a chain, the computer plays the Atelier.</li>
+      <li><b>Admins on this match.</b> Tick the colleagues who run it with you.</li>
+      <li><span class="ui">Create</span>. The match opens, with its chains and seats.</li>
+    </ol>
+    <div class="tip"><b>Players that do not divide by 4?</b> Create enough chains, then tick <span class="ui">Computer</span> on the seats left empty, chain by chain. With 14 players: 4 chains, two of them complete and two where the computer plays one link.</div>
+    <p class="muted">Afterwards, <span class="ui">Length…</span> changes the number of weeks, <span class="ui">Who runs this match…</span> the admins, and <span class="ui">+ Add a chain</span> adds four seats.</p>
+  </div>
+  <figure><img src="img/new-match.jpg" alt="New match dialog"><figcaption>The <b>New match</b> dialog.</figcaption></figure>
+</div>
+
+<h2><span class="n">3</span>The parameters</h2>
+<p>The defaults work as they are. To change them: <span class="ui">Change the parameters…</span> when you create the match, <span class="ui">Parameters of the game…</span> in the console (every chain), or <span class="ui">Parameters…</span> next to a chain (that chain only).</p>
+<div class="cols w40">
+  <div>
+    <ul>
+      <li><b>Price of a unit</b> is the only cost setting. Stock costs 0.5 % of the price per unit per week; a unit owed costs twice that.</li>
+      <li><b>Lead times.</b> <i>Orders take</i> and <i>Goods take</i>, then <span class="ui">Set for the four links</span>. The table below it allows an exception link by link.</li>
+      <li><b>Customer demand.</b> By default a pulse: 4 a week, 8 from week 3 to week 6, then 4 again. Other profiles: step, season, launch, or week by week.</li>
+      <li><b>What happened at the counter</b> is the story told in the debrief. Players never see it before.</li>
+    </ul>
+    <div class="tip"><b>Locked once a chain has started</b>, so that every screen replays the same weeks. <span class="ui">Restart</span> on the chain unlocks them, and erases its orders.</div>
+  </div>
+  <figure><img src="img/params-demand.jpg" alt="Parameters editor, customer demand"><figcaption>The editor, at <b>Customer demand</b>: the profile, its numbers, the curve, and the story for the debrief.</figcaption></figure>
+</div>
+<table class="keep">
+  <thead><tr><th>Product</th><th>The chain</th><th>Unit</th><th class="n">Price</th><th class="n">Stock / week</th><th class="n">Owed / week</th></tr></thead>
+  <tbody>
+    <tr><td>Leather goods</td><td>Atelier, Central warehouse, Regional hub, Boutique</td><td>a bag</td><td class="n">2 000 €</td><td class="n">10 €</td><td class="n">20 €</td></tr>
+    <tr><td>Champagne</td><td>Cellars, Maison warehouse, Importer, Wine shop</td><td>a case of 6 bottles</td><td class="n">300 €</td><td class="n">1,5 €</td><td class="n">3 €</td></tr>
+    <tr><td>Perfume</td><td>Plant, Central DC, Distributor, Beauty store</td><td>a carton of 6 bottles</td><td class="n">600 €</td><td class="n">3 €</td><td class="n">6 €</td></tr>
+    <tr><td>Watches</td><td>Manufacture, Central warehouse, Regional hub, Boutique</td><td>a watch</td><td class="n">8 000 €</td><td class="n">40 €</td><td class="n">80 €</td></tr>
+    <tr><td>Jewelry</td><td>Atelier, Central warehouse, Regional hub, Boutique</td><td>a piece</td><td class="n">10 000 €</td><td class="n">50 €</td><td class="n">100 €</td></tr>
+    <tr><td>Classic beer game</td><td>Brewery, Distributor, Wholesaler, Retailer</td><td>a case</td><td class="n">100 pts</td><td class="n">0,5 pt</td><td class="n">1 pt</td></tr>
+  </tbody>
+</table>
+<p class="muted">Every product starts with 12 units in stock at each link and a flow of 4 a week.</p>
+
+<h2><span class="n">4</span>Send the seats to the players</h2>
+<p>The console shows the match at the top, with its <b>Run</b> and <b>Share</b> buttons, then each chain with its four seats. A seat is one link of one chain; its code is the city and the link number (<span class="url">KOBE-2</span>, typed <span class="url">kobe2</span>).</p>
+<div class="cols w60">
+  <div>
+    <ul>
+      <li><span class="ui">Copy all seat links</span> copies one link per seat, password included. Paste them into an e-mail or a chat and give each player their own: the link signs them straight in.</li>
+      <li><span class="ui">Seat cards</span> prints cards, 8 per A4 page, with the address, the code and the password.</li>
+      <li><span class="ui">Link</span> on a seat copies that seat's link; <span class="ui">Play</span> opens the seat in a new tab.</li>
+      <li><span class="ui">Show codes &amp; passwords</span> is ticked before the start. Untick it when your screen is projected.</li>
+      <li>One player per seat, each on their own computer. A laptop is the most comfortable; a phone works.</li>
+    </ul>
+  </div>
+  <figure><img src="img/seat-card.jpg" alt="A seat card"><figcaption>A seat card, as printed.</figcaption></figure>
+</div>
+<figure style="width:66%;margin-left:auto;margin-right:auto;"><img src="img/chains-lobby.jpg" alt="Chains and seats before the start"><figcaption>Before the start. Here the computer plays one whole chain, which then serves as a reference, and the Atelier of another.</figcaption></figure>
+
+<h2 class="page"><span class="n">5</span>What players see</h2>
+<div class="cols">
+  <div>
+    <ol class="steps">
+      <li><b>The briefing.</b> Their link, the delays, the costs and the rules. They can type a first name, which only you see.</li>
+      <li><b>A tour of the board</b> opens on their first visit and explains each part. The <span class="ui">?</span> button brings back the rules and the tour.</li>
+      <li><b>The board.</b> The chain sits at the very top with their link highlighted. Pieces move one place a week: orders travel to the left, goods to the right.</li>
+      <li><b>Four steps a week:</b> Goods in, Order in, Ship, Your order. One button moves to the next step. <span class="ui">Fast</span> plays the first three by itself.</li>
+      <li><b>At the end</b> they see their own cost, and nothing of the rest of the chain until you show it.</li>
+    </ol>
+  </div>
+  <figure><img src="img/briefing.jpg" alt="The briefing"><figcaption>The briefing of a seat.</figcaption></figure>
+</div>
+<div class="cols">
+  <figure><img src="img/tour.jpg" alt="The tour of the board"><figcaption>The tour, here at the Atelier: its square holds its own production line.</figcaption></figure>
+  <figure><img src="img/board.jpg" alt="The board of a middle link"><figcaption>The board of a middle link, week 1, step 1.</figcaption></figure>
+</div>
+
+<h2><span class="n">6</span>On the day: set up the room</h2>
+<ul>
+  <li><b>Projector.</b> Open <span class="ui">Live screen ↗</span> in its own window and switch to full screen with the button at the bottom right. It shows the cost of each chain, week after week. Keep <span class="ui">Show the waves</span> for the end.</li>
+  <li><b>Your laptop.</b> The console. Keep the codes hidden if it is ever projected.</li>
+  <li><b>Network.</b> A corporate network that blocks <span class="url">*.googleapis.com</span> stops the game. Test the room's Wi-Fi beforehand with one seat link.</li>
+  <li><b>Practice alone</b> (link in the console) plays the default demand and shows the whole chain at its end. Share it after the session.</li>
+</ul>
+
+<h2><span class="n">7</span>Run the game</h2>
+<ol class="steps">
+  <li><b>Welcome.</b> Players open their link, read the briefing, take the tour and place their order for week 1 at their own pace. <i>Seats connected</i> and <i>Last seen</i> show who is there.</li>
+  <li><b>Start.</b> Click <span class="ui">▶ Start the game</span>. In each chain, week 2 opens as soon as its four links have ordered week 1.</li>
+  <li><b>Watch the chains.</b> Inside a chain the four links wait for each other: a week opens once every link has ordered the week before. A highlighted row is a seat its chain is waiting for (“week 7 · to order”).</li>
+  <li><b>Keep the room together, when you want to.</b> Chains go at their own pace by default. Tick <span class="ui">Others wait</span> on a chain and the whole room waits for it before the next week opens; <span class="ui">⏭ Open the next week anyway</span> then lets the others go on.</li>
+  <li><b>Pause.</b> <span class="ui">Pause at the end of week N</span> stops everyone at the end of the week being played, for instance to let the room talk. <span class="ui">▶ Resume</span> opens the next week.</li>
+</ol>
+<figure><img src="img/match-card-running.jpg" alt="The match while it runs"><figcaption>While the game runs: the week of the chain furthest ahead, the week closed by every chain, and the pause button.</figcaption></figure>
+<figure><img src="img/chains-running.jpg" alt="The chains while the game runs"><figcaption>The chains during the game: one is played by the computer and keeps pace, one waits for its Hub, one waits for three seats.</figcaption></figure>
+<div class="two">
+  <div class="box"><h3>A seat is stuck</h3><p style="margin:0;"><span class="ui">Play</span> opens the seat in a new tab: you order in the player's place.</p></div>
+  <div class="box"><h3>A player leaves, or never came</h3><p style="margin:0;">Tick <span class="ui">Computer</span> on the seat. Untick it to hand the seat back: the weeks the computer played are kept.</p></div>
+</div>
+<p class="muted" style="margin-top:6pt;"><b>Results — admins only</b>, at the bottom of the console, ranks the chains as they play: cost of the chain and of each link, the size of the wave at the maker, the biggest backlog.</p>
+
+<h2 class="page"><span class="n">8</span>The end and the debrief</h2>
+<div class="cols w60">
+  <ol class="steps">
+    <li><b>The last week closes.</b> Each player sees their own total cost.</li>
+    <li><b>Ask the room</b> what the customers bought, week after week. Collect a few answers before showing anything.</li>
+    <li>Click <span class="ui">Show the players the whole chain</span>. On their screens: what every link ordered, the cost of each link, and what the customers really bought. The live screen switches to the waves.</li>
+    <li>Open <span class="ui">Debrief ↗</span> and walk through its five steps, chain by chain (menu at the top right).</li>
+  </ol>
+  <div class="box">
+    <h3>The five steps of the debrief</h3>
+    <ol style="margin:0;">
+      <li><b>What the customers bought</b>, hidden until you reveal it.</li>
+      <li><b>What each link ordered:</b> the swing grows upstream, the bullwhip effect.</li>
+      <li><b>Stock and backlog</b>, link by link.</li>
+      <li><b>The bill:</b> what it cost each link.</li>
+      <li><b>Why, and what changes it:</b> the same chain replayed by the computer, one lever at a time.</li>
+    </ol>
+  </div>
+</div>
+<div class="cols">
+  <figure class="dark"><img src="img/live.jpg" alt="Live screen, costs"><figcaption>The live screen during the game: costs only.</figcaption></figure>
+  <figure class="dark"><img src="img/waves.jpg" alt="Live screen, waves"><figcaption>The waves, once the chain is shown: customers dashed, one line per link.</figcaption></figure>
+</div>
+<div class="cols">
+  <figure><img src="img/debrief-2.jpg" alt="Debrief, step 2"><figcaption>Debrief, step 2: what each link ordered.</figcaption></figure>
+  <figure><img src="img/debrief-5.jpg" alt="Debrief, step 5"><figcaption>Debrief, step 5: the levers, replayed on the same chain.</figcaption></figure>
+</div>
+<p class="muted"><span class="ui">Export CSV</span>, at the top right of the debrief, gives every order, stock, backlog and cost, week by week, for your own analysis.</p>
+
+<h2 class="page"><span class="n">9</span>Good to know</h2>
+<table>
+  <thead><tr><th style="width:36%;">Situation</th><th>What happens, what to do</th></tr></thead>
+  <tbody>
+    <tr><td>A player closed the tab, or the computer restarted</td><td>They open the same link again and are back in their seat, at the week their chain is playing.</td></tr>
+    <tr><td>The network drops</td><td>The order stays on the player's computer, a banner says so, and it is sent as soon as the network is back.</td></tr>
+    <tr><td>The same seat is open on two screens</td><td>The first order of the week counts.</td></tr>
+    <tr><td>A player lost their link</td><td>Tick <span class="ui">Show codes &amp; passwords</span> and give them the code and password, or copy their link again with <span class="ui">Link</span>.</td></tr>
+    <tr><td>More players than planned</td><td><span class="ui">+ Add a chain</span>. During the game it starts at week 1 and goes at its own pace.</td></tr>
+    <tr><td>A chain nobody joined</td><td><span class="ui">Remove</span>, offered for a chain that has not played. Or let the computer play it as a reference.</td></tr>
+    <tr><td>A chain should start over</td><td><span class="ui">Restart</span>: its orders are erased and its players go back to the briefing.</td></tr>
+    <tr><td>Time is running short</td><td><span class="ui">Length…</span> shortens the game, down to the week the chain furthest ahead is playing. Players never see the number of weeks unless you tick the box there.</td></tr>
+    <tr><td>After the session</td><td>Export the CSV if you want the data. <span class="ui">Delete the match</span> removes it for good.</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="n">10</span>Limits</h2>
+<ul>
+  <li><b>Daily quota.</b> The site runs on a free plan. A session of 10 chains uses about a quarter of a day's quota, which resets around 9:00, Paris time. For several large sessions on the same day, warn the super admin beforehand.</li>
+  <li><b>One network.</b> From a single network address, about 100 players can join per hour: each new player tab counts. Ask players to keep their tab open.</li>
+  <li><b>One game, one set of parameters.</b> A chain replays its whole history from its orders, on every screen. Parameters change only before a chain starts, or after a restart.</li>
+</ul>
+<div class="foot">Only the super admin names or removes admins and sees every match. For a new login, a password to replace, or a second large session on the same day, ask them.</div>
+
+</body>
+</html>

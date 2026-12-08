@@ -5,3 +5,7 @@ tests/out
 *.log
 .DS_Store
 dist
+tools/film/work
+tools/guide/shots
+tools/guide/img
+*.part.mp4
