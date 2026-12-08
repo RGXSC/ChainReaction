@@ -157,8 +157,8 @@
   /* the keys that set the order (hidden where there is no keyboard), and the confirmation */
   kbd{ display:inline-block; min-width:26px; padding:1px 7px; border:1.5px solid var(--line); border-bottom-width:3px; border-radius:6px; background:#fff;
        font:700 13.5px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif; text-align:center; color:var(--ink); }
-  .orderkeys{ display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin:8px 0 0 !important; font-size:13.5px; color:var(--ink-soft); }
-  .orderkeys span{ margin-right:8px; }
+  .orderkeys{ display:flex; align-items:center; gap:4px 14px; flex-wrap:wrap; margin:8px 0 0 !important; font-size:13.5px; color:var(--ink-soft); }
+  .orderkeys span{ display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }   /* a key never parts from what it does */
   @media (hover:none), (pointer:coarse){ .orderkeys{ display:none; } }
   #action .eq.sure{ justify-content:center; align-items:baseline; border-style:solid; border-color:var(--accent); background:#fff; }
   #action .eq.sure b{ font-size:34px; line-height:1; }

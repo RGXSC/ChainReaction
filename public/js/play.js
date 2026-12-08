@@ -359,7 +359,7 @@ function renderAction(sw, v, step, reason){
         + '<div><div class="orderrow"><button type="button" id="b-minus" aria-label="One less">−</button>'
         + '<input type="number" id="in-order" min="0" max="999" step="1" inputmode="numeric" value="' + esc(draft.value) + '" aria-label="Your order">'
         + '<button type="button" id="b-plus" aria-label="One more">+</button></div>'
-        + '<p class="orderkeys"><kbd>↑</kbd><kbd>↓</kbd><span>change the number</span><kbd>Enter</kbd><span>place the order</span></p>'
+        + '<p class="orderkeys"><span><kbd>↑</kbd><kbd>↓</kbd>change the number</span><span><kbd>Enter</kbd>place the order</span></p>'
         + '<p id="order-err" class="err hidden"></p></div>'
         + '<div class="actions"><button class="btn-primary btn-xl" id="b-order" type="button">Place the order</button></div>';
       const inp = $('in-order');
