@@ -75,6 +75,8 @@ function modal(html, cls){
 const P_ = () => G.params;
 const unitN = (n) => n === 1 ? P_().unit1 : P_().unit;
 const cur = (v) => money(v, P_());
+/* the product's own word for the people who buy it: clients, consumers, shoppers */
+const custs = () => String(P_().customer || 'customers').toLowerCase();
 const supplierName = (k) => k === 0 ? 'production' : P_().names[k - 1];
 const customerName = (k) => k === LINKS - 1 ? P_().customer : P_().names[k + 1];
 const linkName = (k) => P_().names[k];
@@ -165,7 +167,7 @@ function rulesHTML(){
   out.push(card('coin', 'Stock costs', '<b>' + esc(cur(p.hold[k])) + '</b> per ' + esc(u1) + ' in stock, per week.' + priced));
   const twice = p.hold[k] > 0 && Math.abs(p.back[k] - 2 * p.hold[k]) < 1e-9 ? ' — twice the stock cost' : '';
   if(k === LINKS - 1 && p.lostSales){
-    out.push(card('alert', 'A missed sale', 'A client who finds nothing leaves: <b>' + esc(cur(p.back[k])) + '</b> per sale lost.', true));
+    out.push(card('alert', 'A missed sale', 'A customer who finds nothing leaves: <b>' + esc(cur(p.back[k])) + '</b> per sale lost.', true));
   }else{
     out.push(card('alert', 'Shortage costs', 'What you cannot ship is <b>owed</b>, and shipped later: <b>' + esc(cur(p.back[k])) + '</b> per ' + esc(u1)
       + ' owed, per week' + twice + '.', true));
@@ -173,8 +175,8 @@ function rulesHTML(){
   out.push(card('box', 'At the start', '<b>' + p.stock0[k] + '</b> ' + esc(u) + ' in stock; <b>' + p.flow0 + '</b> a week ordered, arriving and sold.'));
   /* the rule, as told everywhere (briefing, film, guide): players may talk, but figures travel through the tool only */
   out.push(card('tool', 'Don\'t exchange figures', '<b>All the sharing happens in the tool</b>: the only message you send is your order.'));
-  out.push(card('envelope', 'What you see', k === LINKS - 1 ? 'Your own link. You alone see what the clients buy.'
-    : 'Your own link only: not the others\' stock, not what the clients buy.'));
+  out.push(card('envelope', 'What you see', k === LINKS - 1 ? 'Your own link. You alone see what the ' + esc(custs()) + ' buy.'
+    : 'Your own link only: not the others\' stock, not what the ' + esc(custs()) + ' buy.'));
   /* the goal, as told to players (briefing, film): the lowest cost - never "for the whole chain", never "your link's" */
   out.push(card('goal', 'The goal', 'The <b>lowest cost</b> at the end of the game.'));
   return out.join('');
@@ -317,14 +319,14 @@ function renderAction(sw, v, step, reason){
     a.innerHTML = '<div class="a-txt"><p>' + text + owed + '</p></div>'
       + '<div class="eq">' + (v.backBefore ? '<b>' + fmt(v.backBefore) + '</b><span class="op">owed +</span>' : '')
       + '<b>' + fmt(v.inc) + '</b><span class="op">' + (shop ? 'asked' : 'ordered') + ' =</span><b>' + fmt(v.due) + '</b><span class="op">to ' + (shop ? 'serve' : 'ship') + '</span></div>'
-      + '<div class="actions"><button class="btn-go btn-xl" id="b-next" type="button">' + (shop ? 'Serve the clients' : 'Ship') + '</button></div>';
+      + '<div class="actions"><button class="btn-go btn-xl" id="b-next" type="button">' + (shop ? 'Serve the ' + esc(custs()) : 'Ship') + '</button></div>';
   }else if(step === 3){
     const lost = p.lostSales && k === LINKS - 1;
     let text;
-    if(v.due === 0) text = 'Nothing to ship this week. ' + (v.stock ? fmt(v.stock) + ' stay in stock.' : 'Your stock is empty.');
-    else if(v.sent >= v.due) text = 'You ' + (k === LINKS - 1 ? 'sell' : 'ship') + ' all ' + u(v.sent) + '. ' + (v.stock ? fmt(v.stock) + ' stay in stock.' : 'Your stock is empty.');
-    else if(lost) text = 'You have only ' + u(v.sent) + ': <b>' + fmt(v.lost) + ' ' + esc(unitN(v.lost)) + ' not sold</b> — those clients leave empty-handed.';
-    else text = 'You have only ' + u(v.sent) + ' to ship: <b>' + fmt(v.back) + ' stay owed</b> to the ' + esc(customerName(k)) + '.';
+    if(v.due === 0) text = 'Nothing to ' + (shop ? 'sell' : 'ship') + ' this week. ' + (v.stock ? fmt(v.stock) + ' stay in stock.' : 'Your stock is empty.');
+    else if(v.sent >= v.due) text = 'You ' + (shop ? 'sell' : 'ship') + ' all ' + u(v.sent) + '. ' + (v.stock ? fmt(v.stock) + ' stay in stock.' : 'Your stock is empty.');
+    else if(lost) text = 'You have only ' + u(v.sent) + ': <b>' + fmt(v.lost) + ' ' + esc(unitN(v.lost)) + ' not sold</b> — those ' + esc(custs()) + ' leave empty-handed.';
+    else text = 'You have only ' + u(v.sent) + ' to ' + (shop ? 'sell' : 'ship') + ': <b>' + fmt(v.back) + ' stay owed</b> to the ' + esc(shop ? custs() : customerName(k)) + '.';
     const short = lost ? v.lost : v.back;
     a.innerHTML = '<div class="a-txt"><p>' + text + '</p></div>'
       + '<div class="eq cost"><div class="l1"><span>Cost of the week</span><b>' + esc(cur(v.cost)) + '</b></div>'
@@ -514,13 +516,18 @@ function piece(q, cls, ic, title, key){
   return '<div class="slot ' + (cls || '') + (q === 0 ? ' zero' : '') + '" data-key="' + key + '" title="' + esc(title || '') + '">'
     + icon(ic, 22) + '<span class="q">' + (q == null ? '?' : fmt(q)) + '</span></div>';
 }
-/* a place of a row: its caption (when the piece on it arrives), and the piece if there is one */
-const place = (t, html, cls) => '<div class="place' + (cls ? ' ' + cls : '') + '">' + (html || '<div class="hole"></div>') + '<span class="t">' + t + '</span></div>';
-let compact = false;                       /* long pipes: '3 wk' rather than 'in 3 wk' */
-const inW = (d) => d === 0 ? 'now' : (compact ? '' : 'in ') + d + ' wk';
+/* a place of a row: its caption (when the piece on it arrives), and the piece if there is one.
+   A caption that counts weeks comes in three lengths (starts in 2 wk · in 2 wk · 2 wk): fitBoard
+   writes the longest one the row has room for */
+const place = (t, html, cls) => {
+  const c = Array.isArray(t) ? t : null;
+  return '<div class="place' + (cls ? ' ' + cls : '') + '">' + (html || '<div class="hole"></div>') + '<span class="t"'
+    + (c ? ' data-c0="' + c[0] + '" data-c1="' + c[1] + '" data-c2="' + c[2] + '"' : '') + '>' + (c ? c[0] : t) + '</span></div>';
+};
+const inW = (d) => d === 0 ? 'now' : ['in ' + d + ' wk', d + ' wk', d + ' wk'];
+const startsW = (d) => ['starts in ' + d + ' wk', 'in ' + d + ' wk', d + ' wk'];
 function renderLanes(v, step){
   const p = P_(), k = G.link, last = k === LINKS - 1, maker = k === 0, w = v.week;
-  compact = Math.max(p.ship[k], p.info[k], k < LINKS - 1 ? Math.max(p.ship[k + 1], p.info[k + 1]) : 0) > 4;
   const lanes = $('lanes');
   const mineNow = step >= 5 && v.order !== undefined;
   const at = (list, d) => list.find((x) => x.in === d);
@@ -534,7 +541,7 @@ function renderLanes(v, step){
     const html = o ? piece(o.qty, 'mine', 'slip', 'You ordered it', ko(w + d - p.info[k]))
       : (d === p.info[k] && mineNow ? piece(v.order, 'mine fresh', 'slip', 'Your order of this week', ko(w))
       : (d === p.info[k] && step === 4 ? '<div class="hole next">your order</div>' : ''));
-    outPlaces.push(place(maker ? 'starts ' + inW(d) : inW(d), html));
+    outPlaces.push(place(maker ? startsW(d) : inW(d), html));
   }
   const tl = lane(maker ? 'Planned' : 'Your orders, on their way', '◀', outPlaces, 'production starts the week you order', 'oout');
 
@@ -546,7 +553,8 @@ function renderLanes(v, step){
   for(let d = p.ship[k]; d >= 1; d--){
     const g = at(v.goodsIn, d);
     const html = g ? piece(g.qty, '', maker ? 'box' : 'truck', maker ? 'Ready in ' + wk(d) : 'Arrives in ' + wk(d), kg(d))
-      : (mineNow && maker && p.info[0] === 0 && d === p.ship[0] ? piece(v.order, 'fresh', 'box', 'Your order of this week', 'm' + w) : '');
+      : (mineNow && maker && p.info[0] === 0 && d === p.ship[0] ? piece(v.order, 'fresh', 'box', 'Your order of this week', 'm' + w)
+      : (maker && p.info[0] === 0 && d === p.ship[0] && step === 4 ? '<div class="hole next">your order</div>' : ''));
     inPlaces.push(place(inW(d), html));
   }
   inPlaces.push(place('now', step <= 1 ? piece(v.recv, 'now pulse', maker ? 'box' : 'truck', 'Arriving this week', kg(0)) : '', 'now'));
@@ -587,7 +595,8 @@ function renderLanes(v, step){
   const shortShown = lost ? (step >= 3 ? v.lost : null) : backShown;
   const costRow = (n, c, bad) => '<div class="crow' + (bad ? ' bad' : '') + '"><span>' + (n === null ? '—' : fmt(n)) + ' × ' + esc(cur(c)) + ' a week</span><b>'
     + (n === null ? '—' : esc(cur(n * c))) + '</b></div>';
-  const stock = '<div class="stock"><span class="k">In stock</span><span class="v' + (stockShown === 0 ? ' zero' : '') + '" data-stock="' + stockShown + '">'
+  const stock = '<div class="stock"><span class="k">In stock</span><span class="v' + (stockShown === 0 ? ' zero' : '') + (stockShown >= 1000 ? ' long' : '')
+    + '" data-stock="' + stockShown + '">'
     + fmt(stockShown) + '</span></div>'
     + '<div class="barwrap"><i style="width:' + Math.min(100, stockShown / max * 100) + '%"></i></div>'
     + costRow(stockShown, p.hold[k], false)
@@ -630,7 +639,7 @@ function renderLanes(v, step){
   }
   lanes.classList.toggle('shop', last);
   lanes.innerHTML = h;
-  fitBend();
+  fitBoard();
 }
 function lane(cap, dir, slots, empty, track){
   /* the pieces and the empty places of a row are arrows pointing the way it travels
@@ -639,6 +648,33 @@ function lane(cap, dir, slots, empty, track){
   const marked = slots.map((s) => s.replace(/class="(slot|hole)\b/g, 'class="$1 ' + d));
   return '<div class="lane" data-track="' + track + '"><div class="cap"><span>' + esc(cap) + '</span><span class="dir">' + (dir === '◀' ? '←' : '→') + '</span></div>'
     + '<div class="track">' + (marked.length ? marked.join('') : (empty ? '<span class="none">' + esc(empty) + '</span>' : '')) + '</div></div>';
+}
+/* The board fits the room it has: side by side while every place keeps room for its piece; in one
+   column, as on a phone, when a row is too long for that (.stack); a row that is still tight packs
+   its pieces (.tight, .tiny) and takes the longest of its captions that fits. Only sizes change:
+   every piece stays on its place. */
+const PLACE_OK = 64, PLACE_MIN = 44;
+function fitBoard(){
+  const lanes = $('lanes');
+  if(!lanes || !lanes.firstChild) return;
+  const tracks = [...lanes.querySelectorAll('.lane .track')].filter((t) => t.querySelector('.place'));
+  const room = (t) => t.querySelector('.place').getBoundingClientRect().width;
+  const phone = !!(window.matchMedia && window.matchMedia('(max-width:760px)').matches);
+  tracks.forEach((t) => t.classList.remove('tight', 'tiny'));
+  lanes.classList.toggle('stack', phone);
+  if(tracks.length && tracks.every((t) => room(t) > 0)){
+    if(!phone && tracks.some((t) => room(t) < PLACE_MIN)) lanes.classList.add('stack');
+    tracks.forEach((t) => {
+      const w = room(t);
+      t.classList.toggle('tight', w < PLACE_OK); t.classList.toggle('tiny', w < PLACE_MIN);
+      const caps = [...t.querySelectorAll('.place .t[data-c0]')];
+      for(let lvl = 0; lvl < 3; lvl++){
+        caps.forEach((c) => { c.textContent = c.dataset['c' + lvl]; });
+        if(caps.every((c) => c.offsetWidth <= c.parentElement.clientWidth - 3)) break;      /* a caption never touches the next one */
+      }
+    });
+  }
+  fitBend();
 }
 /* the bend of the U joins the middle of its two rows, whatever their height */
 function fitBend(){
@@ -652,7 +688,7 @@ function fitBend(){
   u.style.setProperty('--u-top', (y(tracks[0]) - ur.top) + 'px');
   u.style.setProperty('--u-bot', (ur.bottom - y(tracks[1])) + 'px');
 }
-window.addEventListener('resize', fitBend);
+window.addEventListener('resize', fitBoard);
 
 /* ------------------------------------------------ the board, in motion */
 /* From one picture of the board to the next, each piece slides from where
@@ -790,9 +826,13 @@ function startTour(){
       l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom); });
     return { left:l - 6, top:t - 6, width:r - l + 12, height:b - t + 12 };
   };
+  /* a phone: the bubble is a sheet at the bottom of the screen, and what it shows scrolls into the room above it */
+  const sheet = () => window.innerWidth <= 760 || window.innerHeight <= 520;
   const place = () => {
     const q = box(), W = window.innerWidth, H = window.innerHeight;
     Object.assign(spot.style, { left:q.left + 'px', top:q.top + 'px', width:q.width + 'px', height:q.height + 'px' });
+    pop.classList.toggle('sheet', sheet());
+    if(sheet()){ pop.style.left = ''; pop.style.top = ''; return; }
     const pw = pop.offsetWidth, ph = pop.offsetHeight;
     let top = q.top + q.height + 14, left = q.left;
     if(top + ph > H - 10) top = q.top - ph - 14;                         /* above */
@@ -834,12 +874,20 @@ function startTour(){
     root.querySelector('#tour-next').textContent = i === steps.length - 1 ? 'Start playing' : 'Next';
     const el = document.querySelector(x.t[x.t.length - 1]);
     const q = el.getBoundingClientRect();
-    if(q.top < 150 || q.bottom > window.innerHeight - 40) el.scrollIntoView({ block:'center', behavior:still() ? 'auto' : 'smooth' });
+    if(sheet()){
+      pop.classList.add('sheet'); pop.style.left = ''; pop.style.top = '';
+      document.body.style.paddingBottom = '70vh';                /* room to bring the last parts of the page above the sheet */
+      const b = box(), band = $('chainband'), top = (band ? band.offsetHeight : 0) + 12;
+      const free = window.innerHeight - pop.offsetHeight - 20 - top;
+      /* in the middle of the room above the sheet when it fits, its top first when it does not */
+      const want = b.height <= free ? top + (free - b.height) / 2 : top;
+      if(Math.abs(b.top - want) > 4) window.scrollBy({ top:b.top - want, behavior:still() ? 'auto' : 'smooth' });
+    }else if(q.top < 150 || q.bottom > window.innerHeight - 40) el.scrollIntoView({ block:'center', behavior:still() ? 'auto' : 'smooth' });
     place(); setTimeout(place, 320); setTimeout(place, 650);
     root.querySelector('#tour-next').focus();
   };
   const end = () => {
-    tourOn = false; clearInterval(demoTimer); root.remove();
+    tourOn = false; clearInterval(demoTimer); root.remove(); document.body.style.paddingBottom = '';
     window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); document.removeEventListener('keydown', onKey, true);
     window.scrollTo({ top:0, behavior:still() ? 'auto' : 'smooth' });
     render();
@@ -881,7 +929,7 @@ function renderHistory(week, step){
   if(histChart) histChart.destroy();
   histChart = mountChart($('hist-chart'), { theme:'light', weeks:Math.max(last, 8), upTo:last, height:200, weekWord:'Week',
     series:[
-      { name:k === LINKS - 1 ? 'What clients asked for' : 'Ordered to you', label:'to you', color:DEMAND_COLOR.light, values:incSeries, dash:true },
+      { name:k === LINKS - 1 ? 'What ' + custs() + ' asked for' : 'Ordered to you', label:'to you', color:DEMAND_COLOR.light, values:incSeries, dash:true },
       { name:'Your orders', label:'yours', color:LINK_COLORS.light[k], values:ordSeries, width:2.5 }
     ] });
 }
@@ -902,7 +950,7 @@ function renderEnd(){
     + '</div>';
   if(!revealed){
     h += '<div class="card"><h2>What happened in the rest of the chain?</h2><p class="muted" style="margin:0;">Your facilitator shows it in a moment: '
-      + 'what the clients really bought, what each link ordered, and what it cost the chain.</p></div>';
+      + 'what the ' + esc(custs()) + ' really bought, what each link ordered, and what it cost the chain.</p></div>';
   }else{
     const maxCost = Math.max(1, ...st.links.map((l) => l.cost));
     h += '<div class="card"><h2>The chain: ' + esc(cur(st.total)) + '</h2><p class="muted small" style="margin:0 0 8px;">Cost of stock and backlog, link by link, over '
@@ -940,7 +988,7 @@ const tile = (k, v, me) => '<div class="tile' + (me ? ' me' : '') + '"><div clas
 $('g-help').onclick = () => {
   const mm = modal('<h2 style="margin-bottom:6px;">The rules</h2><p class="muted" style="margin:0 0 6px;">You run the <b>' + esc(linkName(G.link))
     + '</b>.</p><div class="rules" style="margin-bottom:10px;">' + rulesHTML() + '</div>'
-    + '<div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;"><button type="button" id="b-tour">Show me around the board</button>'
+    + '<div class="foot"><button type="button" id="b-tour">Show me around the board</button>'
     + '<button class="btn-primary" type="button" data-close>Back to the board</button></div>');
   mm.box.querySelector('#b-tour').onclick = () => { mm.close(); startTour(); };
 };

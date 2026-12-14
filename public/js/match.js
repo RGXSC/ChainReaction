@@ -172,7 +172,8 @@ export function shownWeek(match, list){
 }
 
 /* ------------------------------------------------------------- formatting */
-export const fmt = (n) => Math.round(n || 0).toLocaleString('fr-FR').replace(/ | /g, ' ');
+/* a number: no-break spaces, so that "1 802" never breaks across two lines */
+export const fmt = (n) => Math.round(n || 0).toLocaleString('fr-FR').replace(/[\u202f\u00a0 ]/g, '\u00a0');
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g,
   (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 export const plural = (n, one, many) => n === 1 ? one : many;

@@ -102,7 +102,7 @@
 <script type="module">
 import * as S from './js/store.js';
 import { P, weeksOf, openWeek, syncedWeek, esc, fmt } from './js/match.js';
-import { LINKS, normalize, simulate, stats, money } from './js/engine.js';
+import { LINKS, normalize, simulate, stats, money, moneyAxis } from './js/engine.js';
 import { mountChart, LINK_COLORS, DEMAND_COLOR } from './js/chart.js';
 import { roomInfo } from './js/room.js';
 
@@ -160,17 +160,22 @@ function drawLive(I, W, finished){
   $('wk').textContent = common;
   $('wkof').textContent = M.showWeeks || finished ? ' / ' + W : '';
   $('weeklab').textContent = finished ? 'Game complete' : 'Week closed by every chain';
-  /* the bars: each chain's cost at the week every chain has closed, split by link */
-  const data = I.map((x) => ({ x, st:stats(x.sim, common) })).sort((a, b) => a.st.total - b.st.total);
+  /* the bars: each chain's cost at the week every chain has closed. As long as one chain has not
+     closed its first week there is no such week: each chain's cost so far, at its own week (a
+     chain nobody plays must not leave the room on "0 €"), in the order of its cost per week */
+  const data = I.map((x) => { const wk = common || x.closed; return { x, wk, st:stats(x.sim, wk) }; });
+  const rate = (d) => d.wk ? d.st.total / d.wk : Infinity;
+  data.sort((a, b) => common ? a.st.total - b.st.total : rate(a) - rate(b));
   const max = Math.max(1, ...data.map((d) => d.st.total));
   const rows = $('rows');
   rows.classList.toggle('cols', data.length > 8);
   rows.style.fontSize = data.length <= 6 ? '1em' : data.length <= 8 ? '.86em' : data.length <= 14 ? '.82em' : '.7em';
   $('lefttitle').textContent = common ? 'Chain cost at week ' + common + ' — lower is better' : 'Chain cost so far';
-  rows.innerHTML = data.map((d, i) => '<div class="row"><div class="rk">' + (i + 1) + '</div>'
-    + '<div class="tn">' + esc(d.x.c.data.name) + '<small>' + esc(d.x.p.label) + (d.x.closed > common ? ' · at week ' + d.x.closed : '') + '</small></div>'
+  rows.innerHTML = data.map((d, i) => '<div class="row"><div class="rk">' + (d.wk ? i + 1 : '') + '</div>'
+    + '<div class="tn">' + esc(d.x.c.data.name) + '<small>' + esc(d.x.p.label)
+    + (d.x.closed > common ? ' · at week ' + d.x.closed : (!d.wk && M.started ? ' · not started' : '')) + '</small></div>'
     + '<div class="bars"><i style="width:' + (d.st.total / max * 100) + '%;background:' + d.x.color + '"></i></div>'
-    + '<div class="val">' + esc(money(d.st.total, d.x.p)) + '</div></div>').join('');
+    + '<div class="val">' + (d.wk ? esc(money(d.st.total, d.x.p)) : '—') + '</div></div>').join('');
   $('legend').innerHTML = '<span>cost of stock and backlog, the four links together</span>';
   /* the lines: cumulative cost of each chain, up to the week it has closed */
   const series = I.map((x) => {
@@ -181,7 +186,7 @@ function drawLive(I, W, finished){
   if(costChart) costChart.destroy();
   const box = $('chartbox');
   costChart = mountChart(box, { theme:'dark', weeks:W, upTo:Math.max(1, ...I.map((x) => x.closed)), height:Math.max(200, box.clientHeight - 10),
-    series, legend:false, fmt:(v) => money(v, I[0] ? I[0].p : null) });
+    series, legend:false, fmt:(v, top) => top === undefined ? money(v, I[0] ? I[0].p : null) : moneyAxis(v, I[0] ? I[0].p : null, top) });
   $('clegend').innerHTML = I.map((x) => '<span><b style="background:' + x.color + '"></b>' + esc(x.c.data.name) + '</span>').join('');
   /* footer: where the room is */
   const st = $('status'); st.className = 'status';

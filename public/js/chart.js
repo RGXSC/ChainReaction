@@ -22,7 +22,7 @@ const THEME = {
 };
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g,
   (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-const fmtN = (v) => Math.round(v).toLocaleString('fr-FR').replace(/ | /g, ' ');
+const fmtN = (v) => Math.round(v).toLocaleString('fr-FR').replace(/[\u202f\u00a0 ]/g, '\u00a0');
 
 function niceStep(span){
   const raw = span / 4;
@@ -59,7 +59,7 @@ export function mountChart(el, spec){
   const f = spec.fmt || fmtN;
 
   function draw(){
-    const W = Math.max(280, box.clientWidth || el.clientWidth || 600);
+    const W = Math.max(150, box.clientWidth || el.clientWidth || 600);      /* never wider than its card (15 small charts on the live screen) */
     const H = spec.height || 300;
     const weeks = spec.weeks, upTo = Math.min(spec.upTo == null ? weeks : spec.upTo, weeks);
     let lo = spec.minY == null ? 0 : spec.minY, hi = 1;
@@ -70,7 +70,7 @@ export function mountChart(el, spec){
     if(hi === lo) hi = lo + step;
     /* room on the left for the widest tick, on the right for the longest line name */
     let wide = 3;
-    for(let v = lo; v <= hi + 1e-9; v += step) wide = Math.max(wide, String(f(v)).length);
+    for(let v = lo; v <= hi + 1e-9; v += step) wide = Math.max(wide, String(f(v, hi)).length);   /* f(v, top of the scale): one unit for every tick */
     const longest = Math.max(4, ...spec.series.map((s) => String(s.label || s.name).length));
     const padL = 14 + Math.round(wide * 7), padR = spec.endLabels === false ? 14 : Math.min(170, 26 + Math.round(longest * 7.4)), padT = 12, padB = 26;
     const X = (w) => padL + (weeks <= 1 ? 0 : (w - 1) / (weeks - 1)) * (W - padL - padR);
@@ -81,9 +81,14 @@ export function mountChart(el, spec){
       g += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y + '" y2="' + y + '" stroke="'
         + (Math.abs(v) < 1e-9 && lo < 0 ? th.zero : th.grid) + '" stroke-width="1"/>'
         + '<text x="' + (padL - 8) + '" y="' + (Number(y) + 4) + '" fill="' + th.text + '" font-size="12" text-anchor="end">'
-        + esc(f(v)) + '</text>';
+        + esc(f(v, hi)) + '</text>';
     }
-    const every = weeks <= 14 ? 1 : weeks <= 30 ? 2 : weeks <= 48 ? 4 : 5;
+    /* a week number every 1, 2, 4... weeks - and fewer on a narrow chart, so that they never run into each other */
+    const LADDER = [1, 2, 4, 5, 8, 10, 12, 20, 30];
+    let ei = LADDER.indexOf(weeks <= 14 ? 1 : weeks <= 30 ? 2 : weeks <= 48 ? 4 : 5);
+    const perWeek = (W - padL - padR) / Math.max(1, weeks - 1);
+    while(ei < LADDER.length - 1 && LADDER[ei] * perWeek < 22) ei++;
+    const every = LADDER[ei];
     for(let w = 1; w <= weeks; w++){
       if(w !== 1 && w % every !== 0) continue;
       g += '<text x="' + X(w).toFixed(1) + '" y="' + (H - 7) + '" fill="' + (w <= upTo ? th.text : th.axis)

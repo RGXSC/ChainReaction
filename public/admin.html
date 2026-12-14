@@ -9,13 +9,14 @@
   .wrap{ max-width:1500px; margin:0 auto; padding:18px; }
   .narrow{ max-width:460px; margin:40px auto; }
   .layout{ display:grid; grid-template-columns:270px minmax(0, 1fr); gap:18px; align-items:start; }
+  @media (max-width:1420px){ .layout{ grid-template-columns:210px minmax(0, 1fr); } }      /* a laptop: the room goes to the table of the chains */
   @media (max-width:980px){ .layout{ grid-template-columns:minmax(0, 1fr); } .topnav #who{ display:none; } }
   .mlist{ display:flex; flex-direction:column; gap:6px; }
   .mitem{ text-align:left; width:100%; justify-content:space-between; font-weight:600; }
   .mitem.on{ border-color:var(--accent); background:var(--accent-soft); }
   .mitem small{ color:var(--ink-soft); font-weight:500; }
   .mhead{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:6px; }
-  .mhead input{ font-size:22px; font-weight:800; border-color:transparent; max-width:520px; }
+  .mhead input{ font-size:22px; font-weight:800; border-color:transparent; flex:1 1 340px; min-width:0; width:auto; }   /* a long name is read in full */
   .mhead input:hover{ border-color:var(--line-soft); }
   .controls{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:12px 0 0; }
   .controls .lab{ font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft); font-weight:800; min-width:46px; }
@@ -32,14 +33,15 @@
   .tscroll{ overflow-x:auto; scrollbar-width:thin; }
   td.seen{ font-size:12.5px; color:var(--ink-soft); white-space:nowrap; }
   td.seen.old{ color:var(--bad); font-weight:700; }
-  td.pass input{ font-family:ui-monospace, Consolas, monospace; width:96px; }
+  td.pass input{ font-family:ui-monospace, Consolas, monospace; width:92px; }
   td.code{ white-space:nowrap; }
   td.links{ white-space:nowrap; }
   td.links button{ min-height:32px; padding:3px 9px; font-size:13px; }
   /* the chains: one block of four seats each */
   #c-table tbody.ch{ border-top:3px solid var(--line-soft); }
   #c-table tbody.ch:first-of-type{ border-top:none; }
-  #c-table td.chaincell{ vertical-align:top; width:250px; min-width:230px; background:#fafbfc; border-right:2px solid var(--line-soft); padding:10px 12px; }
+  #c-table td, #c-table th{ padding-left:6px; padding-right:6px; }      /* codes and passwords in sight on a 1366 px laptop, without scrolling sideways */
+  #c-table td.chaincell{ vertical-align:top; width:236px; min-width:206px; background:#fafbfc; border-right:2px solid var(--line-soft); padding:10px 12px; }
   .chaincell input[data-k="name"]{ font-weight:800; font-size:16px; min-height:36px; margin-bottom:6px; }
   .chaincell .chips{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
   .chaincell .cstat{ font-size:13px; margin:6px 0 8px; color:var(--ink-soft); }
@@ -54,7 +56,7 @@
   td.lk svg{ vertical-align:-6px; margin-right:4px; color:var(--accent); }
   tr.lag td:not(.chaincell){ background:#fff8e6; }
   tr.bot td:not(.chaincell){ color:var(--ink-soft); }
-  td.player{ max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  td.player{ max-width:128px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .resbad{ color:var(--bad); }
   /* parameters editor */
   .pgrid{ width:100%; border-collapse:collapse; font-size:14px; margin:6px 0 12px; }
@@ -703,7 +705,7 @@ function renderResults(){
   if(!M) return;
   const rows = chains.filter((c) => INFO[c.id] && INFO[c.id].played).map((c) => ({ c, I:INFO[c.id] }));
   rows.sort((a, b) => a.I.st.total / Math.max(1, a.I.st.weeks) - b.I.st.total / Math.max(1, b.I.st.weeks));
-  $('r-note').textContent = allFinished() ? 'final' : 'to date — the cost of each chain over the weeks it has closed';
+  $('r-note').textContent = allFinished() ? 'final' : 'to date — each chain over the weeks it has closed, in the order of its cost per week';
   let h = '<thead><tr><th>#</th><th>Chain</th><th>Product</th><th class="n">Weeks</th><th class="n">Chain cost</th>'
     + '<th class="n">Maker</th><th class="n">Central</th><th class="n">Regional</th><th class="n">Store</th>'
     + '<th class="n" title="How much more the maker\'s orders swing than customer demand">Wave at the maker</th><th class="n">Biggest backlog</th></tr></thead><tbody>';

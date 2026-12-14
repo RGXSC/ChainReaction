@@ -2,7 +2,7 @@
    Also prints, for every product, how a chain of typical-player bots and a
    chain of calm bots fare: a quick look at whether the presets play well. */
 import { presetParams, normalize, simulate, stats, replay, view, seatWeek, demandSeries,
-         PRODUCT_KEYS, PRODUCTS, money, niceCost, costsFromPrice } from '../public/js/engine.js';
+         PRODUCT_KEYS, PRODUCTS, money, moneyAxis, niceCost, costsFromPrice } from '../public/js/engine.js';
 
 let fails = 0;
 const check = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if(!cond) fails++; };
@@ -123,6 +123,12 @@ const orders = (fn, W) => [0, 1, 2, 3].map((k) => { const o = {}; for(let w = 1;
   const q = normalize(Object.assign(presetParams('bag'), { price:4000, hold:[1, 1, 1, 1], back:[3, 3, 3, 3] }));
   check(q.hold.join() === '20,20,20,20' && q.back.join() === '40,40,40,40', 'the price sets the costs of the four links (4 000 € → 20 / 40)');
   check(money(1.5, cl) === '1,5\u00a0pts' && money(10000, presetParams('bag'), true) === '10\u00a0000\u00a0€', 'small costs keep their half, a price is written in full, never split across lines');
+  const bag = presetParams('bag');
+  check(money(12600, bag) === '12\u00a0600\u00a0€' && money(1770400, bag) === '1\u00a0770\u00a0400\u00a0€' && money(112.5, presetParams('champagne')) === '112,5\u00a0€'
+        && money(100.5, cl) === '100,5\u00a0pts' && money(1, cl) === '1\u00a0pt' && money(0, bag) === '0\u00a0€',
+    'an amount is written in full, whatever its size, and keeps its half: the lines of a screen add up');
+  check(moneyAxis(5000, bag, 20000) === '5\u00a0k€' && moneyAxis(2500, bag, 12500) === '2\u00a0500\u00a0€' && moneyAxis(1.5e6, bag, 3e6) === '1,5\u00a0M€' && moneyAxis(0, bag, 3e6) === '0\u00a0€',
+    'only the scale of a chart is shortened, every tick in the same unit');
 }
 
 /* 7. normalize keeps bad input in range */

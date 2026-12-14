@@ -456,16 +456,24 @@ export function replay(p, weeks, seed, kind, extra){
   return simulate(p, [{}, {}, {}, {}], Object.assign({ weeks, bots:[true, true, true, true], seed, personas:per }, extra || {}));
 }
 
-/* the total cost of a sim in the currency of its parameters */
-/* exact: no k / M (a price). Spaces are no-break spaces: "2 000 €" never
-   breaks across two lines. */
-export function money(v, p, exact){
-  const c = (p && p.currency) || '';
-  const a = Math.abs(v), NB = '\u00a0';
-  const s = !exact && a >= 1e6 ? (v / 1e6).toFixed(2).replace(/\.?0+$/, '').replace('.', ',') + NB + 'M'
-          : !exact && a >= 1e4 ? Math.round(v / 1e3) + NB + 'k'
-          : a < 100 && Math.round(v) !== v ? (Math.round(v * 10) / 10).toLocaleString('fr-FR', { maximumFractionDigits:1 })   /* 0,5 · 1,5 */
-          : Math.round(v).toLocaleString('fr-FR').replace(/[\u202f\u00a0 ]/g, NB);
-  return c ? s + (/^[A-Za-z]/.test(c) ? NB + c : (/\s[kM]$/.test(s) ? '' : NB) + c) : s;
+/* An amount in the currency of its parameters, written in full, so that the
+   lines of a screen add up: 12 600 €, never "13 k€", and a half stays a half
+   (112,5 €). Spaces are no-break spaces: "2 000 €" never breaks across two
+   lines. */
+export function money(v, p){
+  const c = (p && p.currency) || '', NB = '\u00a0';
+  const r = Math.round(v * 10) / 10;
+  const s = r.toLocaleString('fr-FR', { maximumFractionDigits:1 }).replace(/[\u202f\u00a0 ]/g, NB);
+  return c ? s + NB + (c === 'pts' && Math.abs(r) === 1 ? 'pt' : c) : s;
+}
+/* The scale of a chart, the only place where an amount is shortened: every
+   tick in the same unit (k, M), picked from the top of the scale. */
+export function moneyAxis(v, p, top){
+  const t = Math.abs(top == null ? v : top);
+  const u = t >= 2e6 ? ['M', 1e6] : t >= 2e4 ? ['k', 1e3] : null;
+  if(!u || !v) return money(v, p);
+  const c = (p && p.currency) || '', NB = '\u00a0';
+  const s = (Math.round(v / u[1] * 100) / 100).toLocaleString('fr-FR', { maximumFractionDigits:2 }).replace(/[\u202f\u00a0 ]/g, NB) + NB + u[0];
+  return c ? s + (/^[A-Za-z]/.test(c) ? NB : '') + c : s;
 }
 

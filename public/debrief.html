@@ -187,14 +187,15 @@ function step3(X, I, W){
       + (k === 3 && lost ? fmt(X.st.links[3].lost) + ' sales lost' : fmt(X.st.links[k].maxBack) + ' max owed') + '</div></div>').join('') + '</div>',
     '<ul><li>First the shortage: orders grow faster than the goods can follow.</li>'
     + '<li>Then the flood: everything ordered in the panic arrives at once — long after the need has passed.</li>'
-    + (lost && totLost ? '<li>' + fmt(totLost) + ' sales lost at the ' + esc(p.names[3]) + ': those clients did not come back for them.</li>' : '')
+    + (lost && totLost ? '<li>' + fmt(totLost) + ' sales lost at the ' + esc(p.names[3]) + ': those ' + esc(String(p.customer || 'customers').toLowerCase()) + ' did not come back for them.</li>' : '')
     + '<li>Shortage and excess, in the same chain, a few weeks apart.</li></ul>');
   charts.push(mountChart($('ch3'), { theme:'light', weeks:W, upTo:X.closed, height:400, series, minY:null }));
 }
 /* 4. The bill: every chain, link by link, beside two references */
 function avgCost(p, W, kind, extra){
   if(kind === 'calm') return stats(replay(p, W, 'calm', 'calm', extra)).total;
-  return SEEDS.reduce((s, sd) => s + stats(replay(p, W, sd, 'typical', extra)).total, 0) / SEEDS.length;
+  /* an average of five runs: written to the unit, not to the decimal */
+  return Math.round(SEEDS.reduce((s, sd) => s + stats(replay(p, W, sd, 'typical', extra)).total, 0) / SEEDS.length);
 }
 function step4(X, I, W){
   const rows = I.map((x) => ({ x, total:x.st.total, links:x.st.links.map((l) => l.cost), label:'Chain ' + x.c.data.name, p:x.p }));
@@ -224,7 +225,7 @@ function splitRef(p, W, kind){
   if(kind === 'calm') return stats(replay(p, W, 'calm', 'calm')).links.map((l) => l.cost);
   const acc = [0, 0, 0, 0];
   SEEDS.forEach((sd) => stats(replay(p, W, sd, 'typical')).links.forEach((l, k) => { acc[k] += l.cost / SEEDS.length; }));
-  return acc;
+  return acc.map((v) => Math.round(v));
 }
 /* 5. Why, and the levers - replayed by bots on this chain's parameters */
 /* "2 weeks", "1 week", "2–3 weeks" */
@@ -242,10 +243,10 @@ function step5(X, I, W){
     ['Production and transport twice as fast', avgCost(short, n, 'typical'), 'Every production and transport time halved.'],
     ['All of it', avgCost(all, n, 'calm', { shareDemand:true }), 'Calm players, shared sales, short delays.']
   ];
-  const pct = (v) => { const d = (v - base) / base * 100; return (d <= 0 ? '−' : '+') + Math.abs(Math.round(d)) + '%'; };
+  const pct = (v) => { const d = Math.round((v - base) / base * 100); return d === 0 ? '0%' : (d < 0 ? '−' : '+') + Math.abs(d) + '%'; };
   stage('<div class="why">'
     + why('clock', 'Delays', 'An order takes ' + span(Math.min(...p.info.slice(1)), Math.max(...p.info.slice(1))) + ' to be read, goods '
-      + span(Math.min(...p.ship.slice(1)), Math.max(...p.ship)) + ' to arrive. What you do today shows up much later.')
+      + span(Math.min(...p.ship), Math.max(...p.ship)) + ' to be made or to arrive. What you do today shows up much later.')
     + why('envelope', 'Hidden information', 'Each link saw orders, not demand. An order of 12 can mean "customers want more" or "my neighbour is scared".')
     + why('truck', 'What is already on its way', 'Under pressure, people forget what they have already ordered — and order it again.')
     + '</div><div class="card"><h2>What would change the bill?</h2><p class="muted" style="margin-top:0;">The same chain (' + esc(p.label) + ', '
