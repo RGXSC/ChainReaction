@@ -501,8 +501,10 @@ function renderLedger(v, step, week){
     + row(k === LINKS - 1 ? 'Sold' : 'Shipped', fmt(v.sent), step >= 3, step === 3 ? 'hl' : '')
     + row('Stock at the end', fmt(v.stock), step >= 3)
     + row(lost ? 'Sales lost' : 'Owed at the end', '<span style="color:' + (short ? 'var(--warn)' : 'inherit') + '">' + fmt(short) + '</span>', step >= 3)
-    + row('Stock cost: ' + fmt(v.stock) + ' × ' + esc(cur(p.hold[k])), esc(cur(v.stock * p.hold[k])), step >= 3)
-    + row((lost ? 'Lost sales cost: ' : 'Backlog cost: ') + fmt(short) + ' × ' + esc(cur(p.back[k])), esc(cur(short * p.back[k])), step >= 3)
+    /* before step 3 the rate only: the stock and the backlog of the end of the week are not known yet */
+    + row('Stock cost: ' + (step >= 3 ? fmt(v.stock) + ' × ' + esc(cur(p.hold[k])) : esc(cur(p.hold[k])) + ' per ' + esc(p.unit1)), esc(cur(v.stock * p.hold[k])), step >= 3)
+    + row((lost ? 'Lost sales cost: ' : 'Backlog cost: ') + (step >= 3 ? fmt(short) + ' × ' + esc(cur(p.back[k]))
+          : esc(cur(p.back[k])) + ' per ' + (lost ? 'sale lost' : esc(p.unit1) + ' owed')), esc(cur(short * p.back[k])), step >= 3)
     + row('Cost of the week', '<b>' + esc(cur(v.cost)) + '</b>', step >= 3)
     + row('Your order', v.order === undefined ? '—' : fmt(v.order), step >= 5, 'tot');
   $('ledger').innerHTML = h;
@@ -590,19 +592,21 @@ function renderLanes(v, step){
   const due = step === 2 ? v.due : null;
   const who = (sub) => '<div class="who">' + linkIcon(k, 24) + '<div><small>you</small>' + esc(linkName(k)) + '</div>'
     + (sub ? '<span class="sub">— ' + sub + '</span>' : '') + '</div>';
-  /* what the stock and the backlog cost a week, for the figures shown at this step; the week is
-     counted on the figures after step 3 (engine: hold x stock + back x (owed or lost)) */
+  /* what the stock and the backlog cost. The week is counted on the figures after step 3 (engine:
+     hold x stock + back x (owed or lost)), so before step 3 the line gives the rate only - an amount
+     shown then would be one that is never charged; from step 3, units x rate = amount */
   const shortShown = lost ? (step >= 3 ? v.lost : null) : backShown;
-  const costRow = (n, c, bad) => '<div class="crow' + (bad ? ' bad' : '') + '"><span>' + (n === null ? '—' : fmt(n)) + ' × ' + esc(cur(c)) + ' a week</span><b>'
-    + (n === null ? '—' : esc(cur(n * c))) + '</b></div>';
+  const costRow = (n, c, bad, per) => step < 3
+    ? '<div class="crow rate"><span>' + esc(cur(c)) + ' per ' + per + '</span></div>'
+    : '<div class="crow' + (bad ? ' bad' : '') + '"><span>' + fmt(n) + ' × ' + esc(cur(c)) + ' a week</span><b>' + esc(cur(n * c)) + '</b></div>';
   const stock = '<div class="stock"><span class="k">In stock</span><span class="v' + (stockShown === 0 ? ' zero' : '') + (stockShown >= 1000 ? ' long' : '')
     + '" data-stock="' + stockShown + '">'
     + fmt(stockShown) + '</span></div>'
     + '<div class="barwrap"><i style="width:' + Math.min(100, stockShown / max * 100) + '%"></i></div>'
-    + costRow(stockShown, p.hold[k], false)
+    + costRow(stockShown, p.hold[k], false, esc(p.unit1) + ', per\u00a0week')
     + (lost ? '<div class="merow"><span>Lost this week</span><b class="' + (step >= 3 && v.lost ? 'bad' : '') + '">' + (step >= 3 ? fmt(v.lost) : '—') + '</b></div>'
             : '<div class="merow"><span>Owed (backlog)</span><b class="' + (backShown ? 'bad' : '') + '">' + fmt(backShown) + '</b></div>')
-    + costRow(shortShown, p.back[k], !!shortShown)
+    + costRow(shortShown, p.back[k], !!shortShown, lost ? 'sale lost' : esc(p.unit1) + ' owed, per\u00a0week')
     + (due !== null && due > 0 ? '<div class="merow"><span>To ' + (last ? 'serve' : 'ship') + ' now</span><b>' + fmt(due) + '</b></div>' : '')
     + '<div class="ctot' + (step >= 3 ? '' : ' wait') + '" title="Counted on the stock and the backlog after step 3"><span>Cost of the week</span><b>'
     + (step >= 3 ? esc(cur(v.cost)) : '—') + '</b></div>';
