@@ -32,10 +32,22 @@ function niceStep(span){
 }
 
 /* spec: { theme:'light'|'dark', weeks, upTo, height,
-           series:[{ name, label, color, values:[_, w1, w2, …], dash, width }],
-           yTitle, fmt(v), legend:true, minY:0|null, weekLabel } */
+           series:[{ name, label, color, values:[_, w1, w2, …], dash, width, drawIn }],
+           yTitle, fmt(v), legend:true, minY:0|null, weekLabel,
+           scaleFrom:[series] - the scale (and the room for the line names) of these series rather than
+           of the lines shown: a chart whose lines come one by one keeps its scale from the first one }
+   A series with drawIn draws itself (about a second), then its name appears - not with reduced motion,
+   and only when the chart is drawn, not when it is redrawn later at another width. */
+const ANIM_CSS = '@keyframes crchart-draw{to{stroke-dashoffset:0}}@keyframes crchart-show{from{opacity:0}to{opacity:1}}';
+function animCss(){
+  if(document.getElementById('crchart-anim')) return;
+  const st = document.createElement('style'); st.id = 'crchart-anim'; st.textContent = ANIM_CSS; document.head.appendChild(st);
+}
 export function mountChart(el, spec){
   const th = THEME[spec.theme || 'light'];
+  const born = performance.now();
+  const still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if(spec.series.some((s) => s.drawIn) && !still) animCss();
   el.classList.add('crchart');
   el.style.position = 'relative';
   el.innerHTML = '';
@@ -63,7 +75,8 @@ export function mountChart(el, spec){
     const H = spec.height || 300;
     const weeks = spec.weeks, upTo = Math.min(spec.upTo == null ? weeks : spec.upTo, weeks);
     let lo = spec.minY == null ? 0 : spec.minY, hi = 1;
-    spec.series.forEach((s) => { for(let w = 1; w <= upTo; w++){ const v = s.values[w];
+    const scaleSet = spec.scaleFrom || spec.series;
+    scaleSet.forEach((s) => { for(let w = 1; w <= upTo; w++){ const v = s.values[w];
       if(v == null) continue; hi = Math.max(hi, v); if(spec.minY == null) lo = Math.min(lo, v); } });
     const step = niceStep(hi - lo);
     hi = Math.ceil(hi / step) * step; lo = Math.floor(lo / step) * step;
@@ -71,7 +84,7 @@ export function mountChart(el, spec){
     /* room on the left for the widest tick, on the right for the longest line name */
     let wide = 3;
     for(let v = lo; v <= hi + 1e-9; v += step) wide = Math.max(wide, String(f(v, hi)).length);   /* f(v, top of the scale): one unit for every tick */
-    const longest = Math.max(4, ...spec.series.map((s) => String(s.label || s.name).length));
+    const longest = Math.max(4, ...scaleSet.map((s) => String(s.label || s.name).length));
     const padL = 14 + Math.round(wide * 7), padR = spec.endLabels === false ? 14 : Math.min(170, 26 + Math.round(longest * 7.4)), padT = 12, padB = 26;
     const X = (w) => padL + (weeks <= 1 ? 0 : (w - 1) / (weeks - 1)) * (W - padL - padR);
     const Y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
@@ -101,11 +114,15 @@ export function mountChart(el, spec){
       const pts = [];
       for(let w = 1; w <= upTo; w++){ const v = s.values[w]; if(v != null) pts.push([X(w), Y(v), w, v]); }
       if(!pts.length) return;
-      g += '<polyline fill="none" stroke="' + s.color + '" stroke-width="' + (s.width || 2) + '" stroke-linejoin="round" '
+      const anim = s.drawIn && !still && performance.now() - born < 700;
+      if(anim) g += '<path fill="none" stroke="' + s.color + '" stroke-width="' + (s.width || 2) + '" stroke-linejoin="round" stroke-linecap="round" '
+        + 'pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1" style="animation:crchart-draw 1.1s cubic-bezier(.4,0,.2,1) forwards" d="M'
+        + pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L') + '"/>';
+      else g += '<polyline fill="none" stroke="' + s.color + '" stroke-width="' + (s.width || 2) + '" stroke-linejoin="round" '
         + 'stroke-linecap="round"' + (s.dash ? ' stroke-dasharray="6 4"' : '') + ' points="'
         + pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + '"/>';
       const last = pts[pts.length - 1];
-      ends.push({ y:last[1], x:last[0], s, v:last[3] });
+      ends.push({ y:last[1], x:last[0], s, v:last[3], anim });
     });
     /* the names at the line ends, nudged apart so they never overlap */
     if(spec.endLabels !== false){
@@ -115,10 +132,11 @@ export function mountChart(el, spec){
       const over = ends.length ? ends[ends.length - 1].y - (H - padB) : 0;
       if(over > 0) ends.forEach((e) => { e.y -= over; });
       ends.forEach((e) => {
-        g += '<line x1="' + (e.x + 4) + '" x2="' + (e.x + 14) + '" y1="' + e.y.toFixed(1) + '" y2="' + e.y.toFixed(1)
+        g += (e.anim ? '<g style="opacity:0;animation:crchart-show .3s ease 1s forwards">' : '')
+          + '<line x1="' + (e.x + 4) + '" x2="' + (e.x + 14) + '" y1="' + e.y.toFixed(1) + '" y2="' + e.y.toFixed(1)
           + '" stroke="' + e.s.color + '" stroke-width="3" stroke-linecap="round"/>'
           + '<text x="' + (e.x + 18) + '" y="' + (e.y + 4).toFixed(1) + '" fill="' + th.strong + '" font-size="12.5" font-weight="700">'
-          + esc(e.s.label || e.s.name) + '</text>';
+          + esc(e.s.label || e.s.name) + '</text>' + (e.anim ? '</g>' : '');
       });
     }
     g += '<line class="cx" x1="0" x2="0" y1="' + padT + '" y2="' + (H - padB) + '" stroke="' + th.cross

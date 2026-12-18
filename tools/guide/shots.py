@@ -177,6 +177,8 @@ async def main():
         await shot(deb, '17-debrief-1')
         for t in range(2, 6):
             await deb.click(f'.tab[data-t="{t}"]'); await deb.wait_for_timeout(700)
+            if t == 2:        # step 2 halfway through its build: the customers, the shop, the hub
+                for _ in range(2): await deb.keyboard.press('ArrowRight'); await deb.wait_for_timeout(1700)
             await shot(deb, f'17-debrief-{t}', full_page=True)
         # the seat cards, as printed
         await ad.click('#b-cards'); await ad.wait_for_timeout(400)

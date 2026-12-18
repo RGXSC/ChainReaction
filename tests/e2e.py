@@ -383,6 +383,27 @@ async def main():
             await deb.screenshot(path=str(OUT / f'12-debrief-{t}.png'), full_page=True)
         txt = await deb.inner_text('#stage')
         check('Counting everything already on its way' in txt, 'debrief: the levers replayed by bots')
+        # steps 2 and 3 build their chart one line at a time, from the customers up to the maker
+        await deb.click('.tab[data-t="2"]'); await deb.wait_for_timeout(400)
+        lines = lambda: deb.evaluate("document.querySelectorAll('#ch2 svg polyline, #ch2 svg path').length")
+        hidden = lambda: deb.evaluate("document.querySelectorAll('#stage tr.later').length")
+        a = (await lines(), await hidden())
+        await deb.keyboard.press('ArrowRight'); await deb.wait_for_timeout(300)
+        b = (await lines(), await hidden())
+        await deb.click('.bstep[data-b="5"]'); await deb.wait_for_timeout(300)
+        c = (await lines(), await hidden(), await deb.is_visible('#b-again'))
+        await deb.keyboard.press('ArrowRight'); await deb.wait_for_timeout(300)
+        t3 = await deb.evaluate("document.querySelector('.tab.on').dataset.t + ':' + document.querySelectorAll('#ch3 svg polyline, #ch3 svg path').length")
+        check(a == (1, 4) and b == (2, 3) and c == (5, 0, True) and t3 == '3:1',
+              f'debrief step 2 adds its lines one by one from the customers {a} {b} {c}, then → opens step 3 on the shop alone ({t3})')
+        # the results for the players, as a PDF: the match, then one page per chain
+        async with deb.expect_download() as dl:
+            await deb.click('#b-pdf')
+        d = await dl.value
+        pdf = open(await d.path(), 'rb').read()
+        pages = pdf.count(b'/Type /Page') - pdf.count(b'/Type /Pages')
+        check(pdf[:5] == b'%PDF-' and pages == 4 and d.suggested_filename.startswith('Chain Reaction results - '),
+              f'PDF for the players: {pages} pages (the match and 3 chains), "{d.suggested_filename}"')
         async with deb.expect_download() as dl:
             await deb.click('#b-csv')
         f = await (await dl.value).path()
