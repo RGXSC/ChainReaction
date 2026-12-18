@@ -66,6 +66,7 @@
   .topnav .brand, .topnav button{ white-space:nowrap; }
   #mname{ flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   select.chainsel{ min-width:190px; max-width:260px; }
+  @media (max-width:760px){ .topnav .in{ flex-wrap:wrap; } select.chainsel{ min-width:0; flex:1 1 160px; } }      /* a tablet, a phone: the bar takes two lines */
 </style>
 </head>
 <body>
