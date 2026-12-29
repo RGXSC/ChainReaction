@@ -3,8 +3,9 @@
 One browser: a facilitator tab and player tabs (each tab is its own anonymous
 login: sessionStorage), sharing the match through localStorage. Checks:
   - super admin set-up with a plain login; a new match with its chains and
-    seat codes (CITY-1..CITY-4), Others wait unticked, codes shown before the start,
-  - seat links sign in, a wrong password is refused,
+    seat logins (CITY-1..CITY-4), Others wait unticked, logins shown before the start,
+  - seat links sign in, an unknown login is refused (tests/login.py has the
+    rest: cards, camera, one computer for several games, an older match),
   - the order starts at 0, the arrows and Enter set it, and it is confirmed before it is sent,
   - week 1 is open before the start, week 2 waits for the start and for the
     whole chain; a seat waits for its partners,
@@ -132,14 +133,17 @@ async def main():
         await ad.click('#modal-root > .modal-back:last-child [data-ok]'); await ad.wait_for_timeout(1800)
         d = await db(ad)
         codes = sorted(k.split('/')[1] for k in d if k.startswith('codes/'))
-        secrets = {k.split('/')[-1]: v['pass'] for k, v in d.items() if '/secrets/' in k}
+        keys = {k.split('/')[-1]: v['pass'] for k, v in d.items() if '/secrets/' in k}
+        link = lambda s: base + 'play.html?code=' + s.replace('-', '').lower()
         chains = sorted(set(c.split('-')[0] for c in codes))
         check(len(codes) == 12 and all(c.split('-')[1] in '1234' for c in codes), f'3 chains x 4 seats: {", ".join(chains)}')
         A, B, C = chains
         mid = d['codes/' + codes[0]]['match']
         clock = d[f'matches/{mid}/clock/now']
         check(all(v is False for v in clock['wait'].values()), 'Others wait unticked on every chain')
-        check(await ad.is_checked('#c-codes'), 'codes and passwords shown before the start')
+        shown = await ad.eval_on_selector_all('#c-table td.code', 'e => e.map((x) => x.textContent)')
+        check(await ad.is_checked('#c-codes') and sorted(shown) == [c.replace('-', '').lower() for c in codes] and all(keys[c] == c.replace('-', '').lower() for c in codes)
+              and 'assword' not in await ad.inner_text('#v-main'), 'the logins shown before the start, as they are typed; no password anywhere')
         cp = d[f'matches/{mid}/chains/{A}']['params']
         check(cp['price'] == 4000 and cp['hold'] == [20, 20, 20, 20] and cp['back'] == [40, 40, 40, 40] and cp['info'] == [2, 2, 2, 2] and cp['ship'] == [2, 2, 2, 2],
               'every chain starts with the parameters of the game')
@@ -160,13 +164,13 @@ async def main():
 
         print('\n— seats join')
         bad = await ctx.new_page(); watch(bad, 'bad')
-        await bad.goto(base + f'play.html?code={A}-1&key=wrong99'); await bad.wait_for_timeout(700)
-        check(await bad.is_visible('#login-error'), 'a wrong password is refused: ' + (await bad.inner_text('#login-error'))[:60])
+        await bad.goto(base + f'play.html?code={A.lower()}7'); await bad.wait_for_timeout(700)
+        check(await bad.is_visible('#login-error'), 'a login that does not exist is refused: ' + (await bad.inner_text('#login-error'))[:60])
         await bad.close()
         P = {}
         for s in [f'{A}-1', f'{A}-2', f'{A}-3', f'{A}-4', f'{B}-4']:
             pg = await ctx.new_page(); watch(pg, s)
-            await pg.goto(base + f'play.html?code={s}&key={secrets[s]}'); await pg.wait_for_timeout(500)
+            await pg.goto(link(s)); await pg.wait_for_timeout(500)
             P[s] = pg
         st = await state(P[f'{A}-2'])
         check(st['screen'] == 'brief', 'a seat link signs straight in, to the briefing')
@@ -334,7 +338,7 @@ async def main():
         st = await state(P[f'{A}-1'])
         check(st['screen'] == 'game' and st['step'] == 4, 'a reload mid-week comes back at the same step')
         twin = await ctx.new_page(); watch(twin, 'twin')
-        await twin.goto(base + f'play.html?code={A}-1&key={secrets[A+"-1"]}'); await twin.wait_for_timeout(800)
+        await twin.goto(link(A + '-1')); await twin.wait_for_timeout(800)
         await twin.evaluate('window.CR_OUTAGE = true')
         await order(twin, 33)
         await order(P[f'{A}-1'], 6)
@@ -425,7 +429,8 @@ async def main():
         await rm[-1].click(); await confirm(ad); await ad.wait_for_timeout(800)
         d = await db(ad)
         check(len([k for k in d if k.startswith('codes/')]) == before - 4, 'removed: its four codes are gone')
-        await ad.click('#b-cards'); await ad.wait_for_timeout(300)
+        await ad.evaluate('window.print = () => { window.__printed = 1; }')
+        await ad.click('#b-cards'); await ad.click('.modal [data-one]'); await ad.wait_for_function('window.__printed')
         cards = await ad.query_selector_all('#cards .tcard')
         check(len(cards) == 5, f'seat cards: one per human seat ({len(cards)})')
 
@@ -452,4 +457,4 @@ async def main():
     print('\n' + ('ALL PASSED' if not FAILS else str(len(FAILS)) + ' FAILED'))
     sys.exit(1 if FAILS else 0)
 
-asyncio.run(main())
+if __name__ == '__main__': asyncio.run(main())

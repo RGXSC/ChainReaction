@@ -2,9 +2,10 @@
    CHAIN REACTION — the player's page
    -------------------------------------------------------------------------
    Two ways in:
-     online  a seat of a match: code + password (or a link carrying both).
-             An anonymous account claims the seat; the security rules check
-             the password. The page listens to three documents only - the
+     online  a seat of a match: its card shown to the camera (scan.js), the
+             login printed on it, or a link. An anonymous account claims the
+             seat; the security rules check that the login exists. The page
+             listens to three documents only - the
              match, its chain, and the chain's orders - and to the room's
              clock just while it waits at the start of a week for other
              chains (when the facilitator made the room wait).
@@ -15,14 +16,17 @@
    on this device until the server has it (network cuts, reloads).
    ========================================================================= */
 import * as S from './store.js';
-import { P, weeksOf, roomAllows, clockChains, chainOfSeat, linkOfSeat, normCode, esc, fmt, plural } from './match.js';
+import { P, weeksOf, roomAllows, clockChains, chainOfSeat, linkOfSeat, normCode, isCode, codeLabel, seatKey, cityName, esc, fmt, plural } from './match.js';
 import { PRODUCTS, PRODUCT_KEYS, LINKS, presetParams, normalize, simulate, seatWeek, view, stats, money, demandSeries } from './engine.js';
 import { icon, linkIcon, productIcon } from './icons.js';
+import { cameraThere, scan, whyNot } from './scan.js';
 import { mountChart, LINK_COLORS, DEMAND_COLOR } from './chart.js';
 
 const $ = (id) => document.getElementById(id);
 const SESS = 'cr.seat.session.v1';                   /* this tab's seat */
 const LAST = 'cr.seat.last.v1';                      /* this device's last seat, to rejoin */
+const LAST_FOR = 12 * 3600e3;                        /* for the day: the next session on this computer is somebody else's */
+const CACHE_FOR = 10 * 24 * 3600e3;
 const SOLO = 'cr.solo.v1';
 const cacheKey = (m, s) => 'cr.seat.cache.' + m + '.' + s;
 const stepKey = (m, s) => 'cr.seat.step.' + m + '.' + s;
@@ -194,7 +198,7 @@ function renderBrief(){
   $('brief-who').innerHTML = G.mode === 'online'
     ? 'Not your seat? <button class="signout" id="btn-signout" type="button">Sign out</button>'
     : '<a href="#" id="btn-newsolo">Choose another product or link</a>';
-  const so = $('btn-signout'); if(so) so.onclick = signOut;
+  const so = $('btn-signout'); if(so) so.onclick = () => signOut(true);       /* not their seat: it is not offered again */
   const ns = $('btn-newsolo'); if(ns) ns.onclick = (e) => { e.preventDefault(); newPractice(); };
 }
 $('btn-board').onclick = async () => {
@@ -252,6 +256,7 @@ function renderGame(sw){
   $('g-of').textContent = (G.match && G.match.showWeeks) ? 'of ' + G.weeks : '';
   $('g-pic').innerHTML = productIcon(p.product, 26);
   $('g-title').textContent = linkName(G.link);
+  $('g-signout').classList.toggle('hidden', G.mode !== 'online');
   $('g-sub').textContent = p.label + ' · ' + (G.mode === 'online' ? 'chain ' + ((G.chain && G.chain.name) || G.chainId) + ' · ' + ((G.match && G.match.name) || '') : 'practice');
   const stockShown = step <= 1 ? v.stockBefore : step === 2 ? v.stockBefore + v.recv : v.stock;
   const backShown = step <= 2 ? v.backBefore : v.back;
@@ -985,7 +990,7 @@ function renderEnd(){
   }
   const a = $('b-again'); if(a) a.onclick = () => { G.solo.orders = {}; G.solo.seed = 'solo' + Date.now().toString(36); G.seed = G.solo.seed; saveSolo(); recompute(); };
   const o = $('b-other'); if(o) o.onclick = newPractice;
-  const so = $('btn-signout2'); if(so) so.onclick = signOut;
+  const so = $('btn-signout2'); if(so) so.onclick = askSignOut;
 }
 const tile = (k, v, me) => '<div class="tile' + (me ? ' me' : '') + '"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div></div>';
 
@@ -1054,8 +1059,22 @@ function enterSolo(s){
 /* =============================================================== online */
 function cacheLocal(){
   if(G.mode !== 'online') return;
-  try{ localStorage.setItem(cacheKey(G.m, G.seat), JSON.stringify({ pending:G.pending, briefed:G.briefed, name:G.name,
-    resetAt:G.resetAt, match:G.match, chain:G.chain, orders:G.ordersDoc })); }catch(e){}
+  try{
+    localStorage.setItem(cacheKey(G.m, G.seat), JSON.stringify({ pending:G.pending, briefed:G.briefed, name:G.name,
+      resetAt:G.resetAt, match:G.match, chain:G.chain, orders:G.ordersDoc, at:Date.now() }));
+    if(G.params && G.match) localStorage.setItem(LAST, JSON.stringify({ code:G.seat, at:Date.now(), game:G.match.name,
+      seat:linkName(G.link) + ', chain ' + ((G.chain && G.chain.name) || cityName(G.chainId)) }));
+  }catch(e){}
+}
+/* the copies of games played on this computer long ago */
+function tidyCaches(){
+  try{
+    Object.keys(localStorage).filter((k) => /^cr\.seat\.cache\./.test(k)).forEach((k) => {
+      const c = JSON.parse(localStorage.getItem(k)) || {};
+      if(!c.at){ c.at = Date.now(); localStorage.setItem(k, JSON.stringify(c)); }
+      else if(Date.now() - c.at > CACHE_FOR) localStorage.removeItem(k);
+    });
+  }catch(e){}
 }
 function readCache(m, s){ try{ return JSON.parse(localStorage.getItem(cacheKey(m, s))); }catch(e){ return null; } }
 
@@ -1097,11 +1116,11 @@ async function enter(m, seat){
   dropSeenPending();
   cacheLocal();
   unsubs.push(S.watchDoc(P.match(m), (d) => {
-    if(!d){ signOut(); return; }
+    if(!d){ signOut(true); return; }
     G.match = d; G.weeks = weeksOf(d); cacheLocal(); recompute();
   }, onDenied));
   unsubs.push(S.watchDoc(P.chain(m, G.chainId), (d) => {
-    if(!d){ signOut(); return; }                 /* the facilitator removed the chain */
+    if(!d){ signOut(true); return; }             /* the facilitator removed the chain */
     G.chain = d; applyChain(); cacheLocal(); recompute();
   }, onDenied));
   unsubs.push(S.watchDoc(P.orders(m, G.chainId), (d) => {
@@ -1123,7 +1142,7 @@ function dropSeenPending(){
     delete G.pending[w];
   });
 }
-const onDenied = (e) => { if(isDenied(e)) signOut(); };
+const onDenied = (e) => { if(isDenied(e)) signOut(true); };
 
 /* The clock of the room, listened to only while this seat waits for other
    chains at the start of a week - and only if the facilitator makes the
@@ -1238,45 +1257,153 @@ function setSaveState(st, reason){
 window.addEventListener('online', () => { updateBanner(); if(G.mode === 'online') schedulePush(0); });
 window.addEventListener('offline', updateBanner);
 
-async function signOut(){
+/* leaving a game in progress, or a finished one, for another card. The orders
+   are on the server: nothing is lost, and the sign-in screen offers the seat
+   again. */
+function askSignOut(){
+  const kept = Object.keys(G.pending).length;
+  const mm = modal('<h2 style="margin-bottom:8px;">Leave this game?</h2><p class="muted" style="margin:0 0 16px;">'
+    + (kept ? 'Your last order is not sent yet. It stays on this computer: come back here to send it.'
+            : 'Your orders are saved. To come back, show your card again or type your login.')
+    + '</p><div class="foot"><button type="button" data-close>Cancel</button><button class="btn-primary" type="button" id="b-leave">Sign out</button></div>');
+  mm.box.querySelector('#b-leave').onclick = () => { mm.close(); signOut(); };
+  mm.box.querySelector('#b-leave').focus();
+}
+$('g-signout').onclick = askSignOut;
+/* forget: this computer has no more business with that seat (wrong seat, chain
+   removed, match deleted), so the sign-in screen does not offer it.
+   This tab keeps its anonymous account: it opens nothing by itself, and the
+   next player to sit here claims their own seat with it. Signing out would make
+   a new one each time, and Firebase allows a hundred an hour from one address -
+   a whole room behind one wifi. */
+function signOut(forget){
+  if(forget === true){
+    try{ const l = JSON.parse(localStorage.getItem(LAST)); if(l && l.code === G.seat) localStorage.removeItem(LAST); }catch(e){}
+  }
   unsubs.forEach((u) => { try{ u(); }catch(e){} }); unsubs = [];
   if(unsubClock){ try{ unsubClock(); }catch(e){} unsubClock = null; }
   clearInterval(beat); clearTimeout(pushTimer); clearTimeout(retryTimer);
   sessionStorage.removeItem(SESS);
-  try{ await S.signOutUser(); }catch(e){}
-  location.replace(location.pathname);
+  G.mode = null; document.body.inert = true;               /* nothing more to play on this page: it is on its way out */
+  const be = new URLSearchParams(location.search).get('backend');
+  location.replace(location.pathname + (be ? '?backend=' + be : ''));
 }
 
-async function login(){
-  const err = $('login-error');
-  const code = normCode($('in-code').value), pass = $('in-pass').value.trim().toLowerCase();
+/* This device claims the seat: the security rules compare the key with the
+   seat's own (its login). oldKey: the password carried by a link sent before
+   the end of December 2026, for a match no admin has opened since. */
+async function claim(m, code, oldKey){
+  const prove = async (pass) => {
+    if(S.BACKEND === 'local'){
+      /* no security rules in local mode: check the key here */
+      const sec = await S.getDoc(P.secret(m, code));
+      if(!sec || sec.pass !== pass) throw { code:'permission-denied' };
+    }
+    await S.setDoc(P.claim(m, S.currentUser().uid), { seat:code, pass, at:Date.now() });
+  };
+  try{ await prove(seatKey(code)); }
+  catch(e){ if(!oldKey || !isDenied(e)) throw e; await prove(oldKey); }
+}
+/* The four seats of a chain differ by one digit, the player's link: typed
+   wrong, the login opens the seat of a partner. When somebody is at that seat
+   on another screen (its sign of life is fresh, and this computer never played
+   it), the player is asked before anything else - by a link nobody is: it
+   cannot be mistyped, and a facilitator's Play takes a seat on purpose. */
+const TAKEN = 4 * 60e3;
+async function takenBy(m, code){
+  if(readCache(m, code)) return null;
+  try{
+    const sn = await S.getDoc(P.seen(m, code));
+    if(!sn || !sn.lastSeen || Math.abs(Date.now() - sn.lastSeen) > TAKEN) return null;
+    const c = await S.getDoc(P.chain(m, chainOfSeat(code))), k = linkOfSeat(code);
+    return { name:sn.name || ((c && c.players) || {})[String(k + 1)] || '', seat:normalize((c && c.params) || presetParams('bag')).names[k],
+             chain:(c && c.name) || cityName(chainOfSeat(code)) };
+  }catch(e){ return null; }                                /* not known: the briefing says which seat it is */
+}
+function askTaken(t, code){
+  return new Promise((res) => {
+    $('taken-title').textContent = 'The ' + t.seat + ' is already being played';
+    $('taken-text').innerHTML = esc((t.name || 'Somebody') + ' is playing it on another computer, in chain ' + t.chain) + '. Is <b>' + esc(codeLabel(code))
+      + '</b> the login on your card? The number at the end is your place in the chain.';
+    ['login-card', 'loading-card'].forEach((id) => $(id).classList.add('hidden')); $('taken-card').classList.remove('hidden');
+    $('btn-taken-back').focus();
+    const end = (go) => { $('taken-card').classList.add('hidden'); res(go); };
+    $('btn-taken-back').onclick = () => end(false); $('btn-taken-go').onclick = () => end(true);
+  });
+}
+function backToLogin(){
+  show('login'); $('loading-card').classList.add('hidden'); $('login-card').classList.remove('hidden');
+  $('in-code').focus(); $('in-code').select();             /* ready to be typed again */
+}
+async function login(oldKey, byLink){
+  const err = $('login-error'), code = normCode($('in-code').value);
   err.classList.add('hidden');
-  if(!code || !pass){ err.textContent = 'Please type both your code and the password.'; err.classList.remove('hidden'); return; }
+  if(!code){ err.textContent = 'Please type the login printed on your card.'; err.classList.remove('hidden'); $('in-code').focus(); return; }
   $('btn-login').disabled = true;
   try{
+    if(!isCode(code)) throw { code:'unknown-code' };
     if(!S.currentUser()) await S.signInAnon();
     const map = await S.getDoc(P.code(code));
     if(!map) throw { code:'unknown-code' };
-    if(S.BACKEND === 'local'){
-      const sec = await S.getDoc(P.secret(map.match, code));
-      if(!sec || sec.pass !== pass) throw { code:'permission-denied' };
-    }
-    await S.setDoc(P.claim(map.match, S.currentUser().uid), { seat:code, pass, at:Date.now() });
+    await claim(map.match, code, oldKey);
+    const t = byLink ? null : await takenBy(map.match, code);
+    if(t && !await askTaken(t, code)){ backToLogin(); return; }
     sessionStorage.setItem(SESS, JSON.stringify({ m:map.match, s:code }));
     await enter(map.match, code);
-    try{ localStorage.setItem(LAST, JSON.stringify({ code, key:pass, link:G.params ? linkName(G.link) : '', game:G.match ? G.match.name : '' })); }catch(e){}
   }catch(e){
     console.warn('not signed in', e);
-    show('login');
-    $('loading-card').classList.add('hidden'); $('login-card').classList.remove('hidden');
-    err.textContent = e && e.code === 'unknown-code' ? 'Unknown code — check your card.' : S.explain(e);
+    err.textContent = e && e.code === 'unknown-code' ? 'Unknown login — check your card.'
+      : isDenied(e) ? 'This game is not open yet — ask your facilitator to open it on the admin page, then try again.'
+      : S.explain(e);
     err.classList.remove('hidden');
+    backToLogin();
   }finally{
     $('btn-login').disabled = false;
   }
 }
-$('btn-login').addEventListener('click', login);
-['in-code', 'in-pass'].forEach((id) => $(id).addEventListener('keydown', (e) => { if(e.key === 'Enter') login(); }));
+$('btn-login').addEventListener('click', () => login());
+$('in-code').addEventListener('keydown', (e) => { if(e.key === 'Enter' && !e.repeat) login(); });
+
+/* The player shows the card to the camera instead of typing its login. The
+   login typed stays on the same screen: a computer without a camera never
+   sees the button, one that blocks it says so and leaves the field. */
+let scanning = null;
+function showScan(on){
+  $('scan-box').classList.toggle('hidden', !on);
+  $('scan-offer').classList.toggle('hidden', on);
+  $('type-box').classList.toggle('hidden', on);
+  $('again').classList.toggle('hidden', on || !$('btn-rejoin').textContent);
+}
+function stopScan(){                   /* at once, even while the browser still asks about the camera */
+  if(!scanning) return;
+  scanning.abort(); scanning = null;
+  showScan(false); $('in-code').focus();
+}
+async function scanCard(){
+  if(scanning) return;
+  const err = $('login-error'), msg = $('scan-msg'), stop = scanning = new AbortController();
+  err.classList.add('hidden');
+  msg.textContent = 'Your browser asks whether this page may use the camera: say yes.';
+  showScan(true); $('btn-scan-stop').focus();
+  let read = null, trouble = null;
+  try{
+    read = await scan($('scan-cam'), {
+      live(){ msg.textContent = 'Show the code of your card to the camera, 15 to 20 cm away.'; },
+      other(){ msg.textContent = 'That is not a card of this game. Show the code printed on your card.'; },
+      slow(){ msg.textContent = 'Nothing read yet: hold the card flat and closer, without glare — or cancel and type the login printed on it.'; }
+    }, stop.signal);
+  }catch(e){ trouble = e; console.warn('camera', e); }
+  if(stop.signal.aborted) return;
+  scanning = null;
+  showScan(false);
+  if(read){ $('in-code').value = codeLabel(read); await login(); return; }
+  err.textContent = whyNot(trouble); err.classList.remove('hidden');
+  $('in-code').focus();
+}
+$('btn-scan').addEventListener('click', scanCard);
+$('btn-scan-stop').addEventListener('click', stopScan);
+document.addEventListener('keydown', (e) => { if(e.key === 'Escape') stopScan(); });
+window.addEventListener('pagehide', stopScan);
 
 /* ================================================================ start */
 async function start(){
@@ -1289,39 +1416,62 @@ async function start(){
     b.innerHTML = '<strong>Local demo mode</strong> — this site has no Firebase project yet: games exist in this browser only.';
     b.classList.remove('hidden');
   }
+  cameraThere().then((yes) => { if(yes && !scanning) $('scan-offer').classList.remove('hidden'); });
+  tidyCaches();
   await S.ready({ persistence:'session' });
   const urlCode = normCode(url.get('code') || ''), urlKey = (url.get('key') || '').trim().toLowerCase();
   if(urlKey){
+    /* a link sent when seats had a password: take it out of the address bar */
     url.delete('key');
     history.replaceState(null, '', location.pathname + (url.toString() ? '?' + url.toString() : ''));
   }
   await S.authReady();
   let saved = null;
   try{ saved = JSON.parse(sessionStorage.getItem(SESS)); }catch(e){ saved = null; }
-  if(urlCode && urlKey && !(saved && saved.s === urlCode)){
-    $('in-code').value = urlCode; $('in-pass').value = urlKey;
+  if(urlCode && !(saved && saved.s === urlCode)){
+    /* a seat's link: sign straight in (and in place of whoever this tab was) */
+    $('in-code').value = codeLabel(urlCode);
     $('login-card').classList.add('hidden'); $('loading-card').classList.remove('hidden');
-    await login();
+    await login(urlKey, true);
     return;
   }
-  if(saved && S.currentUser()){
-    $('login-card').classList.add('hidden'); $('loading-card').classList.remove('hidden');
-    try{ await enter(saved.m, saved.s); return; }
-    catch(e){ console.error(e); sessionStorage.removeItem(SESS); }
-    $('loading-card').classList.add('hidden'); $('login-card').classList.remove('hidden');
-  }
-  if(urlCode) $('in-code').value = urlCode;
+  const mine = saved && S.currentUser() ? saved : null;
+  /* A page reloaded (or restored, or reached by Back) goes straight on with
+     its seat. Arriving by the address - typed, or Play on the home page - is
+     another matter: somebody may be sitting down here with another card, so
+     the sign-in screen comes first and offers this tab's seat below. */
+  if(mine && (urlCode || !cameByAddress()) && await resume(mine)) return;
+  if(urlCode) $('in-code').value = codeLabel(urlCode);
+  offerAgain(mine && sessionStorage.getItem(SESS) ? mine : null, urlCode);
+  ($('in-code').value ? $('btn-login') : $('in-code')).focus();
+}
+function cameByAddress(){
+  const nav = performance.getEntriesByType('navigation')[0];
+  return !document.wasDiscarded && !!nav && nav.type === 'navigate';
+}
+async function resume(s){
+  $('login-card').classList.add('hidden'); $('loading-card').classList.remove('hidden');
+  let ok = false;
+  try{ await enter(s.m, s.s); ok = true; }
+  catch(e){ console.error(e); sessionStorage.removeItem(SESS); }
+  $('loading-card').classList.add('hidden'); if(!ok) $('login-card').classList.remove('hidden');
+  return ok;
+}
+/* One line under the sign-in: the seat this tab holds, or the last one played
+   on this computer today - for a tab closed by mistake. A line and not a
+   button like the others: the next player to sit here has their own card. */
+function offerAgain(mine, urlCode){
   let last = null;
   try{ last = JSON.parse(localStorage.getItem(LAST)); }catch(e){ last = null; }
-  if(last && last.code && (!urlCode || urlCode === last.code)){
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'btn-primary btn-xl'; b.id = 'btn-rejoin';
-    b.style.cssText = 'width:100%;margin-bottom:16px;';
-    b.textContent = 'Rejoin ' + (last.link || last.code) + (last.game ? ' — ' + last.game : '');
-    b.addEventListener('click', () => { $('in-code').value = last.code; $('in-pass').value = last.key; login(); });
-    $('login-card').insertBefore(b, $('login-card').querySelector('h2').nextSibling);
-  }
-  ($('in-code').value ? $('in-pass') : $('in-code')).focus();
+  let who = last && last.code && last.seat && Date.now() - (last.at || 0) < LAST_FOR && (!urlCode || urlCode === last.code) ? last : null;
+  if(mine && !(who && who.code === mine.s)) who = { code:mine.s, seat:codeLabel(mine.s), game:((readCache(mine.m, mine.s) || {}).match || {}).name };
+  if(!who) return;
+  $('btn-rejoin').textContent = 'Continue as ' + who.seat + (who.game ? ' · ' + who.game : '');
+  $('btn-rejoin').addEventListener('click', async () => {
+    if(mine && await resume(mine)) return;
+    $('in-code').value = codeLabel(who.code); login();
+  });
+  $('again').classList.remove('hidden');
 }
 start();
 

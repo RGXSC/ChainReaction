@@ -104,7 +104,6 @@ async def main():
         await ad.click('#modal-root > .modal-back:last-child [data-ok]'); await ad.wait_for_timeout(2000)
         d = await db(ad)
         codes = sorted(k.split('/')[1] for k in d if k.startswith('codes/'))
-        secrets = {k.split('/')[-1]: v['pass'] for k, v in d.items() if '/secrets/' in k}
         chains = sorted(set(c.split('-')[0] for c in codes), key=lambda c: codes.index(c + '-1'))
         mid = d['codes/' + codes[0]]['match']
         order_ = [c for c in json.loads(json.dumps(chains))]
@@ -123,7 +122,7 @@ async def main():
         seats = [f'{A}-1', f'{A}-2', f'{A}-3', f'{A}-4', f'{B}-2', f'{B}-3', f'{B}-4']
         for i, s in enumerate(seats):
             pg = await newpage(ctx, s)
-            await pg.goto(base + f'play.html?code={s}&key={secrets[s]}'); await pg.wait_for_timeout(600)
+            await pg.goto(base + f'play.html?code={s}'); await pg.wait_for_timeout(600)
             await pg.set_viewport_size({'width': 1360, 'height': 860})
             P[s] = pg; ALPHA[pg] = [0.35, 0.8, 0.5, 0.65, 0.3, 0.9, 0.45][i]
         await shot(P[f'{A}-3'], '07-briefing', full_page=True)
@@ -181,9 +180,11 @@ async def main():
                 for _ in range(2): await deb.keyboard.press('ArrowRight'); await deb.wait_for_timeout(1700)
             await shot(deb, f'17-debrief-{t}', full_page=True)
         # the seat cards, as printed
-        await ad.click('#b-cards'); await ad.wait_for_timeout(400)
+        await ad.evaluate('window.print = () => { window.__printed = 1; }')
+        await ad.click('#b-cards'); await ad.click('.modal [data-one]'); await ad.wait_for_function('window.__printed')
         await ad.emulate_media(media='print'); await ad.wait_for_timeout(300)
-        card = await ad.query_selector('#cards .tcard')
+        # the card of a middle link, cut out along its crosses
+        card = await ad.query_selector('#cards .tcard:nth-child(3)')
         if card: await shot(card, '18-seat-card')
         await ad.emulate_media(media='screen')
         print('errors:', ERRORS[:6])

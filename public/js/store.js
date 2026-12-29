@@ -61,6 +61,9 @@ export function explain(err){
   if(/weak-password/i.test(c)) return 'Password too short — at least 6 characters.';
   if(/invalid-email/i.test(c)) return 'That e-mail address is not valid.';
   if(/unavailable|offline|network/i.test(c)) return 'No connection to the server — check the network and try again.';
+  /* auth: 100 new accounts an hour from one address (a room behind one wifi) */
+  if(/too-many-requests|auth\/quota/i.test(c)) return 'Too many sign-ins from this network in the last hour. Try again in a few minutes, or connect this computer through a phone.';
+  if(/resource-exhausted|quota/i.test(c)) return 'The free Firebase quota of the day is used up. Switch the project to the Blaze plan to go on today.';
   if(/admin-restricted|operation-not-allowed/i.test(c)) return 'This sign-in method is not enabled in the Firebase console.';
   return String(c);
 }

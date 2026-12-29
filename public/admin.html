@@ -34,14 +34,13 @@
   .tscroll{ overflow-x:auto; scrollbar-width:thin; }
   td.seen{ font-size:12.5px; color:var(--ink-soft); white-space:nowrap; }
   td.seen.old{ color:var(--bad); font-weight:700; }
-  td.pass input{ font-family:ui-monospace, Consolas, monospace; width:92px; }
   td.code{ white-space:nowrap; }
   td.links{ white-space:nowrap; }
   td.links button{ min-height:32px; padding:3px 9px; font-size:13px; }
   /* the chains: one block of four seats each */
   #c-table tbody.ch{ border-top:3px solid var(--line-soft); }
   #c-table tbody.ch:first-of-type{ border-top:none; }
-  #c-table td, #c-table th{ padding-left:6px; padding-right:6px; }      /* codes and passwords in sight on a 1366 px laptop, without scrolling sideways */
+  #c-table td, #c-table th{ padding-left:6px; padding-right:6px; }      /* the logins in sight on a 1366 px laptop, without scrolling sideways */
   #c-table td.chaincell{ vertical-align:top; width:236px; min-width:206px; background:#fafbfc; border-right:2px solid var(--line-soft); padding:10px 12px; }
   .chaincell input[data-k="name"]{ font-weight:800; font-size:16px; min-height:36px; margin-bottom:6px; }
   .chaincell .chips{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
@@ -81,28 +80,50 @@
   .dem-fields input{ width:90px; }
   .radio label{ display:flex; gap:8px; align-items:flex-start; font-weight:600; margin:6px 0; }
   .radio input{ width:auto; min-height:0; margin-top:3px; }
-  /* print: only the seat cards - 8 per A4 page, two chains a page */
+  /* print: only the seat cards - 8 per A4 page (two chains when nobody is
+     played by the computer), nothing but what a player needs. Drawn like Sold
+     Out's. A page of fronts is followed by the page of their backs: the same
+     seats with the two columns swapped, so a two-sided print (flipped on the
+     long edge) puts the same seat on both faces of a card. The grid is centred
+     for that, and has a fixed width: in margins wider than ours a browser
+     shrinks the whole page instead of breaking the cards. */
   #cards{ display:none; }
+  @font-face{ font-family:"Card"; src:url("vendor/jost-latin.woff2") format("woff2"); font-weight:100 900; }
+  @font-face{ font-family:"Card title"; src:url("vendor/gelasio-bold-latin.woff2") format("woff2"); font-weight:700; }
   @media print{
     @page{ size:A4 portrait; margin:10mm; }
     body{ background:#fff !important; }
     body > *:not(#cards){ display:none !important; }
     html, body{ width:auto !important; min-width:0 !important; margin:0 !important; padding:0 !important; }
     #cards{ display:block !important; padding:0; margin:0; }
-    .tpage{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:58mm; gap:5mm;
-            width:100%; max-width:186mm; box-sizing:border-box; break-after:page; page-break-after:always; }
+    /* the cards touch: one cut parts two of them */
+    .tpage{ position:relative; display:grid; grid-template-columns:repeat(2, 92mm); grid-auto-rows:62mm;
+            width:184mm; margin:0 auto; padding-top:4mm; box-sizing:border-box; break-after:page; page-break-after:always; }
     .tpage:last-child{ break-after:auto; page-break-after:auto; }
-    .tcard{ box-sizing:border-box; height:58mm; min-width:0; overflow:hidden; border:1.2px dashed #8a929c; border-radius:4mm;
-            padding:4.5mm 5mm; break-inside:avoid; page-break-inside:avoid; display:flex; flex-direction:column; justify-content:space-between;
-            font-family:system-ui, -apple-system, "Segoe UI", sans-serif; color:#12161b; }
-    .tcard .b{ font-weight:900; letter-spacing:.25em; font-size:9pt; color:#8a6a0a; }
-    .tcard .nm{ font-size:14pt; font-weight:800; margin-top:1mm; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .tcard .ch{ font-size:10pt; color:#525c68; }
-    .tcard .row{ display:flex; align-items:baseline; gap:3mm; min-width:0; }
-    .tcard .lab{ width:19mm; flex:none; font-size:8pt; text-transform:uppercase; letter-spacing:.06em; color:#525c68; }
-    .tcard .val{ min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-                 font-family:ui-monospace, Consolas, "Courier New", monospace; font-size:16pt; font-weight:800; }
-    .tcard .url{ min-width:0; overflow-wrap:anywhere; font-size:11pt; font-weight:700; line-height:1.2; }
+    /* where to cut: a small cross at each corner, on the fronts only, and no line in between */
+    .tpage .cut{ position:absolute; left:0; top:4mm; width:100%; height:248mm; overflow:visible; }
+    .tpage .cut path{ fill:none; stroke:#d2d6db; stroke-width:.6; }          /* barely there: it must not show on the card once cut */
+    .tcard{ box-sizing:border-box; height:62mm; min-width:0; overflow:hidden; padding:6.6mm 7mm 5.6mm; display:grid;
+            grid-template-columns:minmax(0, 1fr) 37mm; grid-template-rows:37mm minmax(0, 1fr); column-gap:4mm;
+            break-inside:avoid; page-break-inside:avoid; font-family:"Card", "Segoe UI", system-ui, sans-serif; color:#0e1f3c; }
+    .tcard.none{ visibility:hidden; }
+    .tcard .who{ min-width:0; display:flex; flex-direction:column; }
+    .tcard .b{ font-family:"Card title", Georgia, serif; font-weight:700; font-size:10.4pt; line-height:1; letter-spacing:.01em; margin-top:-.3mm; white-space:nowrap; }
+    /* the role, and its place in the chain: what a player has to know before anything else */
+    .tcard .nm{ flex:none; font-size:11.6pt; font-weight:600; line-height:1.1; margin-top:2.4mm; max-height:2.2em; overflow:hidden; overflow-wrap:anywhere; }
+    .tcard .nm.long{ font-size:9.6pt; }                                      /* a name of the facilitator's own, on two lines */
+    .tcard .ch{ flex:none; font-size:9.5pt; line-height:1.15; color:#51607a; margin-top:.5mm; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .tcard .place{ flex:none; display:flex; align-items:center; margin:1.5mm 0 0 -.3mm; color:#c3c9d3; }
+    .tcard .place svg{ width:4.9mm; height:4.9mm; flex:none; }
+    .tcard .place .on{ color:#0e1f3c; }
+    .tcard .place u{ flex:none; width:2.7mm; height:0; border-top:.35mm solid #d3d8e0; margin:0 .7mm; }
+    .tcard .lab{ font-size:6.6pt; font-weight:500; line-height:1; letter-spacing:.14em; text-transform:uppercase; color:#8c6d1f; }
+    .tcard .who .lab{ margin-top:auto; }
+    .tcard .val{ font-size:26pt; font-weight:500; line-height:1; white-space:nowrap; margin:.2mm 0 .2mm; }
+    .tcard .qr{ display:block; width:44mm; height:44mm; margin:-3.52mm; }      /* 37 mm of code, as large as the card allows; its white margin runs into the card's */
+    .tcard .foot{ grid-column:1 / -1; min-width:0; align-self:end; display:flex; align-items:flex-end; justify-content:space-between; gap:4mm; }
+    .tcard .url{ min-width:0; font-size:13.5pt; font-weight:500; line-height:1; margin-top:1mm; overflow-wrap:anywhere; }     /* an address is never cut short: it wraps */
+    .tcard .how{ flex:none; font-size:7.4pt; line-height:1.2; color:#51607a; text-align:right; padding-bottom:.3mm; }
   }
 </style>
 </head>
@@ -167,7 +188,7 @@
     <div>
       <div id="m-empty" class="card"><h2>Pick a match</h2>
         <p class="muted" style="margin:0;">Or create a new one: choose how many chains and which product. Each chain has four seats —
-          one per link — and each seat gets a link, a code and a password.</p></div>
+          one per link — and each seat gets a login, printed on its card, and a link.</p></div>
 
       <div id="m-view" class="hidden">
         <div class="card">
@@ -205,13 +226,15 @@
             <h2 style="margin:0;">Chains</h2>
             <div class="row">
               <label class="small" style="display:flex;align-items:center;gap:6px;margin:0;font-weight:600;">
-                <input id="c-codes" type="checkbox" style="width:auto;min-height:0;"> Show codes &amp; passwords</label>
+                <input id="c-codes" type="checkbox" style="width:auto;min-height:0;"> Show the logins</label>
               <button id="b-addchain" type="button">+ Add a chain</button>
             </div>
           </div>
           <p class="small muted" style="margin:0 0 10px;">
             Inside a chain the four links always wait for each other: a week opens once every link has ordered the week before.
-            <b>Link</b> signs a seat straight in (it holds the password); <b>Play</b> opens the seat in a new tab, to play in its place.
+            A player signs in with the login printed on the card, nothing else: the city of the chain and the player's place in it
+            (<i>lima1</i> the maker … <i>lima4</i> the shop). <b>Link</b> signs a seat straight in; <b>Play</b> opens the seat in a new tab,
+            to play in its place.
             <b>Computer</b> hands a seat to a bot that orders like a typical player — for an empty seat, or a player who has to leave;
             untick it to hand the seat back. <b>Others wait</b> ticked on a chain: the whole room waits for it before the next week
             opens; unticked (the default), the chains go at their own pace.</p>
@@ -237,7 +260,8 @@
 import * as S from './js/store.js';
 import { P, SUPER, ADMIN, REVOKED, ROLE_LABEL, loginToEmail, emailToLogin, weeksOf, DEFAULT_WEEKS, MIN_WEEKS, MAX_WEEKS,
          openWeek, syncedWeek, frontWeek, activeProgress, seatLink, playAddress, newMatchId, cityOrder, cityName, randomPrefix,
-         seatCode, chainOfSeat, linkOfSeat, codeLabel, newPassword, fmt, esc, plural } from './js/match.js';
+         seatCode, chainOfSeat, linkOfSeat, codeLabel, seatKey, newPassword, fmt, esc, plural } from './js/match.js';
+import { qrSVG } from './js/qr.js';
 import { PRODUCTS, PRODUCT_KEYS, DEMAND_KINDS, LINKS, presetParams, normalize, simulate, stats, money, demandSeries, STOCK_PCT, SHORT_FACTOR } from './js/engine.js';
 import { icon, linkIcon, productIcon } from './js/icons.js';
 import { mountChart, LINK_COLORS, DEMAND_COLOR } from './js/chart.js';
@@ -246,7 +270,7 @@ import { roomInfo } from './js/room.js';
 const $ = (id) => document.getElementById(id);
 const show = (id) => ['v-login', 'v-boot', 'v-noaccess', 'v-main'].forEach((v) => $(v).classList.toggle('hidden', v !== id));
 let me = null, myAdmin = null, admins = [], matches = [];
-let current = null, M = null, chains = [], ordersDocs = {}, secrets = {}, clockDoc = undefined, seen = {};
+let current = null, M = null, chains = [], ordersDocs = {}, clockDoc = undefined, seen = {};
 let unsubMatch = [], unsubList = null, unsubAdmins = null, tick = null, recTimer = null;
 const INFO = {};                     /* chain id -> { sim, closed, next, lag, st } */
 const isSuper = () => myAdmin && myAdmin.role === SUPER;
@@ -395,7 +419,7 @@ function renderList(){
 function closeMatch(){
   unsubMatch.forEach((u) => u()); unsubMatch = [];
   clearInterval(tick); tick = null; clearTimeout(recTimer);
-  current = null; M = null; chains = []; ordersDocs = {}; secrets = {}; clockDoc = undefined; seen = {};
+  current = null; M = null; chains = []; ordersDocs = {}; clockDoc = undefined; seen = {};
   Object.keys(INFO).forEach((k) => delete INFO[k]);
   $('m-view').classList.add('hidden'); $('m-empty').classList.remove('hidden');
 }
@@ -408,16 +432,27 @@ function openMatch(id){
   renderList();
   let codesSet = false;
   unsubMatch.push(S.watchDoc(P.match(id), (d) => { if(!d){ closeMatch(); return; } M = d;
-    if(!codesSet){ $('c-codes').checked = !d.started; codesSet = true; }
+    if(!codesSet){ $('c-codes').checked = !d.started; codesSet = true; if(!d.loginOnly) loginsOnly(id); }
     computeAll(); renderAll(); }, fail));
   unsubMatch.push(S.watchCol(P.chains(id), (l) => { chains = l.sort((a, b) => (a.data.order || 0) - (b.data.order || 0));
     computeAll(); renderAll(); reconcile(); }, fail));
   unsubMatch.push(S.watchCol(P.ordersAll(id), (l) => { ordersDocs = {}; l.forEach((x) => { ordersDocs[x.id] = x.data; });
     computeAll(); renderAll(); maybeFinish(); reconcile(); }, fail));
-  unsubMatch.push(S.watchCol(P.secrets(id), (l) => { secrets = {}; l.forEach((x) => { secrets[x.id] = x.data.pass; }); renderChains(); }, fail));
   unsubMatch.push(S.watchDoc(P.clock(id), (d) => { clockDoc = d; renderAll(); reconcile(); }, fail));
   unsubMatch.push(S.watchCol(P.seenAll(id), (l) => { seen = {}; l.forEach((x) => { seen[x.id] = x.data; }); renderChains(); renderClock(); }, fail));
   tick = setInterval(() => { if(M){ renderClock(); renderChains(); } }, 15000);
+}
+
+/* Seats sign in with their login alone since the end of December 2026. The
+   security rules still compare a key, which is now the login itself (match.js
+   seatKey): a match made when seats had a password gets its keys rewritten
+   once, the first time an admin opens it. */
+async function loginsOnly(m){
+  try{
+    const old = (await S.listCol(P.secrets(m))).filter((x) => x.data.pass !== seatKey(x.id));
+    await runOps(old.map((x) => ({ op:'set', path:P.secret(m, x.id), data:{ pass:seatKey(x.id) } })), 5);
+    await S.updateDoc(P.match(m), { loginOnly:true });
+  }catch(e){ console.warn('logins not updated', e); }
 }
 
 /* ---------------------------------------------- what each chain is at */
@@ -526,11 +561,13 @@ function renderChains(){
   if(!M) return;
   const tb = $('c-table');
   const fa = document.activeElement;
-  if(fa && tb.contains(fa) && fa.dataset && fa.dataset.k){ tb.dataset.stale = '1'; return; }   /* not under someone typing */
+  /* not under someone typing, nor under a button being pressed: the table is
+     redrawn at every order of the room, and a row made anew swallows the click */
+  if(pressed || (fa && tb.contains(fa) && fa.dataset && fa.dataset.k)){ tb.dataset.stale = '1'; return; }
   tb.dataset.stale = '';
   const showCodes = $('c-codes').checked;
   let h = '<thead><tr><th>Chain</th><th>Link</th><th>Player</th><th>Status</th><th>Last seen</th>'
-    + '<th title="Ticked: a bot orders for this seat">Computer</th><th>Seat</th>' + (showCodes ? '<th>Code</th><th>Password</th>' : '') + '</tr></thead>';
+    + '<th title="Ticked: a bot orders for this seat">Computer</th><th>Seat</th>' + (showCodes ? '<th>Login</th>' : '') + '</tr></thead>';
   if(!chains.length) h += '<tbody><tr><td colspan="9" class="muted">No chain.</td></tr></tbody>';
   chains.forEach((c) => {
     const I = INFO[c.id]; if(!I) return;
@@ -563,7 +600,7 @@ function renderChains(){
         + '<td><input type="checkbox" data-a="bot"' + (I.bots[k] ? ' checked' : '') + ' style="width:auto;min-height:0;" aria-label="Computer plays this seat"></td>'
         + '<td class="links"><button type="button" data-a="play" title="Open the seat in a new tab and play in its place">Play ↗</button> '
         + '<button type="button" data-a="link" title="Copy the link that signs this seat in">⧉ Link</button></td>'
-        + (showCodes ? '<td class="code">' + esc(s) + '</td><td class="pass"><input type="text" data-k="pass" value="' + esc(secrets[s] || '') + '"></td>' : '')
+        + (showCodes ? '<td class="code">' + esc(codeLabel(s)) + '</td>' : '')
         + '</tr>';
     }
     h += '</tbody>';
@@ -581,13 +618,17 @@ function renderChains(){
     body.querySelectorAll('tr[data-s]').forEach((tr) => {
       const s = tr.dataset.s, k = Number(tr.dataset.kLink);
       tr.querySelector('[data-a="bot"]').addEventListener('change', (e) => setBot(c, k, e.target.checked, e.target));
-      tr.querySelector('[data-a="link"]').onclick = () => copy(seatLink(s, secrets[s] || ''), 'Link for ' + c.data.name + ' — ' + INFO[cid].p.short[k] + ' copied');
-      tr.querySelector('[data-a="play"]').onclick = () => window.open(seatLink(s, secrets[s] || ''), '_blank');
-      const ps = tr.querySelector('[data-k="pass"]');
-      if(ps){ ps.addEventListener('change', () => savePass(s, ps.value)); ps.addEventListener('keydown', (e) => { if(e.key === 'Enter') ps.blur(); }); }
+      tr.querySelector('[data-a="link"]').onclick = () => copy(seatLink(s), 'Link for ' + c.data.name + ' — ' + INFO[cid].p.short[k] + ' copied');
+      tr.querySelector('[data-a="play"]').onclick = () => window.open(seatLink(s), '_blank');
     });
   });
 }
+let pressed = false;
+$('c-table').addEventListener('pointerdown', () => { pressed = true; });
+['pointerup', 'pointercancel'].forEach((ev) => document.addEventListener(ev, () => {
+  if(!pressed) return;
+  pressed = false; setTimeout(() => { if($('c-table').dataset.stale) renderChains(); }, 30);
+}));
 $('c-table').addEventListener('focusout', (e) => {
   if(e.relatedTarget && $('c-table').contains(e.relatedTarget)) return;
   setTimeout(() => { if($('c-table').dataset.stale) renderChains(); }, 30);
@@ -597,16 +638,6 @@ $('c-codes').addEventListener('change', renderChains);
 async function saveChainName(cid, v){
   v = v.replace(/\s+/g, ' ').trim().slice(0, 24); if(!v) return;
   try{ await S.setDoc(P.chain(current, cid), { name:v }, true); toast('Saved'); }catch(e){ fail(e); }
-}
-async function savePass(s, v){
-  v = v.trim().toLowerCase();
-  if(v.length < 4){ toast('Password too short — 4 characters at least'); renderChains(); return; }
-  try{
-    await S.setDoc(P.secret(current, s), { pass:v });
-    const cl = await S.listCol(P.claims(current), ['seat', '==', s]);
-    await runOps(cl.map((x) => ({ op:'delete', path:P.claim(current, x.id) })));
-    toast('Password changed — the player signs in again with it (or with the new link)');
-  }catch(e){ fail(e); }
 }
 /* "Others wait" for one chain; match.waitAny tells the players' pages
    whether they need to look at the room at all */
@@ -675,14 +706,14 @@ function resetChain(c){
       botsOf(c).forEach((b, k) => { done[seatCode(c.id, k)] = b ? null : 0; });
       await S.batch([
         { op:'set', path:P.orders(current, c.id), data:{ o1:{}, o2:{}, o3:{}, o4:{} } },
-        { op:'set', path:P.chain(current, c.id), merge:true, data:{ resetAt:Date.now() } },
+        { op:'set', path:P.chain(current, c.id), merge:true, data:{ resetAt:Math.max(Date.now(), (c.data.resetAt || 0) + 1) } },     /* later than the last one, whatever two facilitators' clocks say */
         ...(clockDoc ? [{ op:'set', path:P.clock(current), merge:true, data:{ done } }] : [])
       ]);
       toast(c.data.name + ' restarted');
     });
 }
 function removeChain(c){
-  confirmBox('Remove ' + c.data.name + '?', 'The chain, its four seats and their codes are deleted; any device signed in to one of its seats is signed out.',
+  confirmBox('Remove ' + c.data.name + '?', 'The chain, its four seats and their logins are deleted; any device signed in to one of its seats is signed out.',
     'Remove', true, async () => {
       const ops = [];
       for(let k = 0; k < LINKS; k++){
@@ -795,7 +826,7 @@ $('b-reveal').onclick = () => {
     + ' not finished</b> — they will see it once they do.' : ''), 'Show it', false, () => S.updateDoc(P.match(current), { revealed:true }));
 };
 $('b-del').onclick = () => confirmBox('Delete "' + M.name + '"?',
-  'The match, its chains, seats, codes, passwords and every order are deleted for good.', 'Delete the match', true, deleteMatch);
+  'The match, its chains, seats, logins and every order are deleted for good.', 'Delete the match', true, deleteMatch);
 async function deleteMatch(){
   const id = current, ops = [];
   const cl = await S.listCol(P.claims(id));
@@ -820,29 +851,65 @@ $('b-links').onclick = () => {
       const p = INFO[c.id].p, bots = botsOf(c);
       return '== ' + c.data.name + ' (' + p.label + ')\n' + [0, 1, 2, 3].map((k) => {
         const s = seatCode(c.id, k);
-        return p.names[k] + (bots[k] ? ' — played by the computer' : '\n' + seatLink(s, secrets[s] || '') + '\ncode ' + codeLabel(s) + ' · password ' + (secrets[s] || ''));
+        return p.names[k] + (bots[k] ? ' — played by the computer' : '\n' + seatLink(s) + '\nlogin ' + codeLabel(s));
       }).join('\n\n');
     }).join('\n\n');
   copy(text, 'All seat links copied');
 };
-$('b-cards').onclick = () => {
-  const where = playAddress(), cards = [];
-  chains.forEach((c) => {
-    const p = INFO[c.id].p, bots = botsOf(c);
-    for(let k = 0; k < LINKS; k++){
-      if(bots[k]) continue;
-      const s = seatCode(c.id, k);
-      cards.push('<div class="tcard"><div><div class="b">CHAIN REACTION</div><div class="nm">' + esc(p.names[k]) + '</div>'
-        + '<div class="ch">Chain ' + esc(c.data.name) + ' · ' + esc(p.label) + '</div></div>'
-        + '<div class="row"><div class="lab">Go to</div><div class="url">' + esc(where) + '</div></div>'
-        + '<div class="row"><div class="lab">Code</div><div class="val">' + esc(codeLabel(s)) + '</div></div>'
-        + '<div class="row"><div class="lab">Password</div><div class="val">' + esc(secrets[s] || '') + '</div></div></div>');
-    }
-  });
-  let html = '';
-  for(let i = 0; i < cards.length; i += 8) html += '<div class="tpage">' + cards.slice(i, i + 8).join('') + '</div>';
+/* The cards to hand out: one per seat played by somebody, the same on its two
+   faces, so no card can show another seat's on its back, whatever the printer
+   does by default. The role comes first, then its place in the chain: the four
+   cards of a chain must not be mixed up. */
+function cardHTML(x){
+  if(!x) return '<div class="tcard none"></div>';
+  const { c, k, p } = x, s = seatCode(c.id, k);
+  return '<div class="tcard"><div class="who"><div class="b">CHAIN REACTION</div><div class="nm' + (p.names[k].length > 18 ? ' long' : '') + '">' + esc(p.names[k]) + '</div>'
+    + '<div class="ch">Chain ' + esc(c.data.name) + '</div>'
+    + '<div class="place">' + [0, 1, 2, 3].map((j) => (j ? '<u></u>' : '') + linkIcon(j, 18).replace('<svg', '<svg class="' + (j === k ? 'on' : '') + '"')).join('') + '</div>'
+    + '<div class="lab">Login</div><div class="val">' + esc(codeLabel(s)) + '</div></div>'
+    + qrSVG(s, 'Code of ' + esc(p.names[k]) + ', chain ' + esc(c.data.name), 2, '#0e1f3c')
+    + '<div class="foot"><div><div class="lab">Go to</div><div class="url">' + esc(playAddress()) + '</div></div>'
+    + '<div class="how">Show the code to<br>the laptop camera</div></div></div>';
+}
+/* the corners of the first n cards of a page, each drawn once */
+function cutMarks(n){
+  const at = new Set();
+  for(let i = 0; i < n; i++) [0, 1].forEach((x) => [0, 1].forEach((y) => at.add((i % 2 + x) * 50 + '% ' + ((i >> 1) + y) * 62 + 'mm')));
+  return '<svg class="cut">' + [...at].map((q) => { const [x, y] = q.split(' ');
+    return '<svg x="' + x + '" y="' + y + '" overflow="visible"><path d="M-8 0H8M0-8V8"/></svg>'; }).join('') + '</svg>';
+}
+const cardSeats = () => chains.flatMap((c) => { const bots = botsOf(c);
+  return [0, 1, 2, 3].filter((k) => !bots[k]).map((k) => ({ c, k, p:INFO[c.id].p })); });
+async function printCards(bothSides){
+  const seats = cardSeats(); let html = '';
+  for(let i = 0; i < seats.length; i += 8){
+    const front = seats.slice(i, i + 8), back = [];
+    for(let j = 0; j < front.length; j += 2) back.push(front[j + 1] || null, front[j]);     /* seen from behind, left is right */
+    html += '<div class="tpage">' + front.map(cardHTML).join('') + cutMarks(front.length) + '</div>';
+    if(bothSides) html += '<div class="tpage back">' + back.map(cardHTML).join('') + '</div>';
+  }
   $('cards').innerHTML = html;
+  /* the fonts of the cards come now, and the print window waits for them (a
+     moment at most: without them the computer's own fonts do) */
+  await Promise.race([Promise.all(['400 9pt "Card"', '500 26pt "Card"', '600 12pt "Card"', '700 11pt "Card title"'].map((x) => document.fonts.load(x))).catch(() => {}),
+                      new Promise((r) => setTimeout(r, 2500))]);
   window.print();
+}
+$('b-cards').onclick = () => {
+  const n = cardSeats().length, sheets = Math.ceil(n / 8);
+  if(!n){ toast('Every seat is played by the computer: no card to print'); return; }
+  modal((box, close) => {
+    box.innerHTML = '<h2>Seat cards</h2>'
+      + '<p>' + n + plural(n, ' card', ' cards') + ' on ' + sheets + plural(sheets, ' A4 sheet', ' A4 sheets') + ', one per player: the role, the chain, the login and its code for the camera. '
+      + 'Small crosses mark the corners to cut; the cards touch, so one cut parts two. Each card carries <b>the same seat on both faces</b>.</p>'
+      + '<p>In the print window, choose <b>two-sided, flip on the long edge</b>. Check the first sheet: a card shows the same login on its two faces.</p>'
+      + '<div class="row" style="justify-content:flex-end;margin-top:16px;"><button type="button" class="ghost" data-x>Cancel</button>'
+      + '<button type="button" data-one>One side only</button>'
+      + '<button type="button" class="primary" data-ok>Print both sides</button></div>';
+    box.querySelector('[data-x]').onclick = close;
+    box.querySelector('[data-one]').onclick = () => { close(); printCards(false); };
+    box.querySelector('[data-ok]').onclick = () => { close(); printCards(true); };
+  });
 };
 $('b-settings').onclick = () => {
   modal((box, close) => {
@@ -904,7 +971,7 @@ function chainOps(m, city, order, params, bots, withClock){
   const done = {};
   for(let k = 0; k < LINKS; k++){
     const s = seatCode(city, k);
-    ops.push({ op:'set', path:P.secret(m, s), data:{ pass:newPassword() } }, { op:'set', path:P.code(s), data:{ match:m, chain:city, link:k } });
+    ops.push({ op:'set', path:P.secret(m, s), data:{ pass:seatKey(s) } }, { op:'set', path:P.code(s), data:{ match:m, chain:city, link:k } });
     done[s] = bots[k] ? null : 0;
   }
   if(withClock) ops.push({ op:'set', path:P.clock(m), merge:true, data:{ done, wait:{ [city]: false } } });
@@ -988,7 +1055,7 @@ $('btn-new').onclick = () => {
         const id = newMatchId();
         await S.batch([{ op:'set', path:P.match(id), data:{ name, createdAt:Date.now(), createdBy:me.uid, facilitators:facs,
           started:false, paused:false, holdWeek:null, forceWeek:0, revealed:false, finished:false, waitAny:false,
-          weeks, showWeeks:false, product:params.product, params, chainCount:n, nextChain:n + 1 } }]);
+          weeks, showWeeks:false, product:params.product, params, chainCount:n, nextChain:n + 1, loginOnly:true } }]);
         let clockMade = true;
         try{ await S.setDoc(P.clock(id), { done:{}, wait:{} }); }
         catch(e){ clockMade = false; console.warn('no clock document (security rules older than this page?)', e); }

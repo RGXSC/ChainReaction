@@ -10,7 +10,7 @@
   CHAIN REACTION — the player's page
   ---------------------------------------------------------------------------
   One link of a four-link supply chain, played week by week. The page joins
-  a seat (code + password, or a link that carries both) or runs a practice
+  a seat (its card shown to the camera, its login, or a link) or runs a practice
   game against three bots (?solo). Everything the player sees is replayed
   from the orders of the chain by js/engine.js; js/play.js runs the page.
   ===========================================================================
@@ -57,6 +57,25 @@
   .card h2{ font-size:24px; margin-bottom:8px; }
   .banner{ border:2px solid #dcc389; background:#fdf7e8; color:#5a4413; border-radius:var(--radius); padding:10px 14px; margin:14px 0; font-size:15px; }
   .err{ color:var(--warn); font-weight:700; margin:10px 0 0; }
+  #type-box .err{ margin:0 0 14px; }
+
+  /* ------------- the sign-in screen: the card shown to the camera, or its login typed (as in Sold Out) */
+  .or{ display:flex; align-items:center; gap:14px; margin:16px 0 12px; color:var(--ink-soft); font-weight:700; }
+  .or::before, .or::after{ content:""; flex:1; border-top:2px solid var(--line-soft); }
+  #scan-offer:not(.hidden) ~ #type-box #btn-login{ background:var(--surface); color:var(--accent); }
+  #again{ margin:20px 0 0; padding-top:16px; border-top:2px solid var(--line-soft); color:var(--ink-soft); font-size:15px; }
+  #again button{ min-height:0; padding:4px 0; border:0; background:none; color:var(--accent); font-weight:700; text-align:left;
+                 text-decoration:underline; text-underline-offset:3px; }
+  .scanview{ position:relative; aspect-ratio:16/10; max-height:46vh; margin:0 auto; border-radius:12px; overflow:hidden; background:#0d1626; }
+  .scanview video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .scanview video.mirror{ transform:scaleX(-1); }
+  .scanframe{ position:absolute; inset:0; margin:auto; height:66%; aspect-ratio:1; }
+  .scanframe i{ position:absolute; width:17%; height:17%; border:5px solid #f2c667; }
+  .scanframe i:nth-child(1){ left:0; top:0; border-right:0; border-bottom:0; border-radius:12px 0 0 0; }
+  .scanframe i:nth-child(2){ right:0; top:0; border-left:0; border-bottom:0; border-radius:0 12px 0 0; }
+  .scanframe i:nth-child(3){ left:0; bottom:0; border-right:0; border-top:0; border-radius:0 0 0 12px; }
+  .scanframe i:nth-child(4){ right:0; bottom:0; border-left:0; border-top:0; border-radius:0 0 12px 0; }
+  #scan-msg{ margin:14px 0; font-weight:700; min-height:3em; }
 
   /* ------------------------------------------------------------ the brand */
   .brandline{ display:flex; align-items:baseline; gap:2px 10px; flex-wrap:wrap; margin:30px 0 4px; }
@@ -102,7 +121,9 @@
   .bar-meta{ flex:1 1 220px; min-width:0; display:flex; gap:12px; align-items:center; }
   .bar-meta .pic{ width:44px; height:44px; border-radius:12px; background:var(--accent-soft); color:var(--accent); display:grid; place-items:center; flex:none; }
   .bar-meta .t{ font-size:20px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .bar-meta .g{ font-size:14px; color:var(--ink-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bar-meta .g{ display:flex; align-items:baseline; gap:12px; font-size:14px; color:var(--ink-soft); }
+  .bar-meta .g span{ min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bar-meta .signout{ flex:none; }
   .kpis{ display:flex; gap:22px; align-items:flex-end; }
   .kpi{ text-align:right; }
   .kpi .k{ font-size:11.5px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft); }
@@ -477,13 +498,35 @@
   <div id="mode-banner" class="banner hidden"></div>
   <div class="card" id="login-card">
     <h2>Join your game</h2>
-    <p class="muted small" style="margin-top:0;">Type the code and the password printed on your card.</p>
-    <div class="field"><label for="in-code">Your code</label>
-      <input id="in-code" type="text" placeholder="e.g. lima2" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
-    <div class="field"><label for="in-pass">Password</label>
-      <input id="in-pass" type="text" placeholder="e.g. cedar38" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
-    <button id="btn-login" class="btn-primary btn-xl" type="button" style="width:100%;">Join</button>
-    <p id="login-error" class="err hidden"></p>
+    <!-- the button shows only where the browser has a camera; the login typed stays on the same screen -->
+    <div id="scan-offer" class="hidden">
+      <button id="btn-scan" class="btn-primary btn-xl" type="button" style="width:100%;">Scan my card</button>
+      <p class="or"><span>or</span></p>
+    </div>
+    <div id="scan-box" class="hidden">
+      <div class="scanview"><video id="scan-cam" playsinline muted></video><div class="scanframe"><i></i><i></i><i></i><i></i></div></div>
+      <p id="scan-msg" role="status"></p>
+      <button id="btn-scan-stop" type="button" style="width:100%;">Cancel</button>
+      <p class="muted small" style="margin-bottom:0;">The picture stays on this computer: nothing is recorded or sent.</p>
+    </div>
+    <div id="type-box">
+      <p class="muted small" style="margin-top:0;">Type the login printed on your card.</p>
+      <div class="field"><label for="in-code">Login</label>
+        <input id="in-code" type="text" placeholder="e.g. rome2" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+      <p id="login-error" class="err hidden"></p>
+      <button id="btn-login" class="btn-primary btn-xl" type="button" style="width:100%;">Join</button>
+    </div>
+    <!-- the seat this computer was playing, if it was today: play.js offerAgain -->
+    <p id="again" class="hidden">Already in a game on this computer? <button id="btn-rejoin" type="button"></button></p>
+  </div>
+  <!-- another screen is playing the seat of this login: a digit typed wrong, most often -->
+  <div class="card hidden" id="taken-card">
+    <h2 id="taken-title"></h2>
+    <p class="muted" id="taken-text" style="margin:0 0 16px;"></p>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;">
+      <button id="btn-taken-back" class="btn-primary btn-xl" type="button" style="flex:1 1 240px;">Type my login again</button>
+      <button id="btn-taken-go" class="btn-xl" type="button" style="flex:1 1 240px;">Yes, it is my seat</button>
+    </div>
   </div>
   <div class="card hidden" id="loading-card"><h2>Joining…</h2><p class="muted" style="margin:0;">Connecting to your chain.</p></div>
   <p class="small muted">No card? <a href="play.html?solo">Practice alone</a> — you play one link, the computer plays the other three.</p>
@@ -503,7 +546,7 @@
     <div class="choice" id="solo-links"></div>
   </div>
   <button id="btn-solo-go" class="btn-primary btn-xl" type="button" style="width:100%;">Start</button>
-  <p class="small muted solo-foot" style="margin-top:14px;"><a href="play.html">I have a code</a> · <a href="index.html">Home</a></p>
+  <p class="small muted solo-foot" style="margin-top:14px;"><a href="play.html">I have a card</a> · <a href="index.html">Home</a></p>
 </section>
 
 <!-- ============================================================ briefing -->
@@ -528,7 +571,7 @@
     <div class="bar-inner">
       <div class="weekbox"><span class="k">Week</span><span class="n" id="g-week">1</span><span class="of" id="g-of"></span></div>
       <div class="bar-meta"><div class="pic" id="g-pic"></div>
-        <div style="min-width:0;"><div class="t" id="g-title"></div><div class="g" id="g-sub"></div></div></div>
+        <div style="min-width:0;"><div class="t" id="g-title"></div><div class="g"><span id="g-sub"></span><button class="signout" id="g-signout" type="button">Sign out</button></div></div></div>
       <div class="kpis">
         <div class="kpi"><div class="k">In stock</div><div class="v" id="k-stock">0</div></div>
         <div class="kpi"><div class="k" id="k-back-k">Backlog</div><div class="v" id="k-back">0</div></div>

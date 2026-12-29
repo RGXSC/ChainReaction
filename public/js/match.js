@@ -38,15 +38,21 @@ export function siteBase(){
   if(PUBLIC_HOST && PROJECT_HOSTS.indexOf(location.hostname) >= 0) return 'https://' + PUBLIC_HOST + '/';
   return location.origin + location.pathname.replace(/[^/]*$/, '');
 }
-/* what the players type in the address bar */
+/* what the players type in the address bar: the site's name and nothing after
+   it. The home page has one button for them, Play, which leads to the
+   sign-in screen (/play still opens that screen at once). */
 export function playAddress(){
-  return PUBLIC_HOST && PROJECT_HOSTS.indexOf(location.hostname) >= 0 ? PUBLIC_HOST + '/play' : siteBase() + 'play.html';
+  return PUBLIC_HOST && PROJECT_HOSTS.indexOf(location.hostname) >= 0 ? PUBLIC_HOST : siteBase();
 }
-/* The link that signs a seat straight in. It carries the password: give it
-   to the player (or to whoever takes over), not to the whole room. */
-export function seatLink(code, pass){
+/* A seat signs in with its login alone (since the end of December 2026:
+   before, the card also carried a password). The security rules still compare
+   a key with the one kept in secrets/{seat}: that key is now the login. */
+export const seatKey = (code) => codeLabel(code);
+/* The link that signs a seat straight in: give it to the player (or to
+   whoever takes over), not to the whole room. */
+export function seatLink(code){
   const q = new URLSearchParams();
-  q.set('code', code); q.set('key', pass);
+  q.set('code', codeLabel(code));
   const be = new URLSearchParams(location.search).get('backend');
   if(be) q.set('backend', be);
   return siteBase() + 'play.html?' + q.toString();
@@ -78,9 +84,11 @@ const PASSCH  = 'abcdefghjkmnpqrstuvwxyz23456789';
 function rndInt(n){ const b = new Uint32Array(1); crypto.getRandomValues(b); return b[0] % n; }
 const pick = (set, n) => { let s = ''; for(let i = 0; i < n; i++) s += set[rndInt(set.length)]; return s; };
 export const newMatchId = () => 'm' + Date.now().toString(36) + pick(PASSCH, 4);
-/* short, neutral cities, read aloud and typed from a card */
+/* short, neutral cities, read aloud and typed from a card. Not Rome, nor
+   Roma: "rome2" is the example in the login field, and an example must not
+   open anybody's seat. */
 export const CITIES = ('OSLO BERN LIMA NICE LYON BONN PISA BARI FARO CORK LUND BATH YORK GENT KIEL ULM '
-  + 'RIGA GRAZ LINZ METZ CAEN ALBI PAU COMO ASTI LODI ROMA DOHA BAKU KOBE NARA AGEN VIGO TOUL LUGO ORAN').split(' ');
+  + 'RIGA GRAZ LINZ METZ CAEN ALBI PAU COMO ASTI LODI DOHA BAKU KOBE NARA AGEN VIGO TOUL LUGO ORAN').split(' ');
 export const cityOrder = () => {
   const a = CITIES.slice();
   for(let i = a.length - 1; i > 0; i--){ const j = rndInt(i + 1); const t = a[i]; a[i] = a[j]; a[j] = t; }
@@ -92,13 +100,17 @@ export const chainOfSeat = (code) => String(code || '').split('-')[0];
 export const linkOfSeat = (code) => Number(String(code || '').split('-')[1]) - 1;
 export const codeLabel = (code) => String(code || '').replace('-', '').toLowerCase();
 export const cityName = (c) => c.charAt(0) + c.slice(1).toLowerCase();
-/* "lima4", "LIMA 4", "lima_4" all mean LIMA-4 */
+/* "lima4", "LIMA 4", "lima_04" all mean LIMA-4 */
 export const normCode = (s) => {
   const c = String(s || '').trim().toUpperCase().replace(/\s+/g, '').replace(/_/g, '-');
-  const m = /^([A-Z]{3,4})-?([1-4])$/.exec(c);
+  const m = /^([A-Z]{3,4})-?0*([1-4])$/.exec(c);
   return m ? m[1] + '-' + m[2] : c;
 };
-/* a short, neutral word and two digits without 0 or 1 */
+/* what a login looks like: anything else typed (the site's address, a first
+   name) is answered at once, without asking the server */
+export const isCode = (c) => /^[A-Z]{3,4}-[1-4]$/.test(c);
+/* the password offered for a new admin (the seats have none): a short,
+   neutral word and two digits without 0 or 1 */
 const WORDS = ('amber azure cedar coral ivory jade linen maple olive onyx pearl sage slate stone teal topaz '
   + 'oak birch cobalt copper silver marble ochre flint').split(' ');
 export const newPassword = () => WORDS[rndInt(WORDS.length)] + pick('23456789', 2);

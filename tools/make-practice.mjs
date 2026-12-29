@@ -10,7 +10,7 @@ const offline = { name:'offline-config', setup(b){
 } };
 const r = await build({
   entryPoints: ['public/js/play.js'], bundle: true, format: 'iife', write: false, target: 'es2020',
-  external: ['../vendor/firebase.js'], legalComments: 'none', plugins: [offline]
+  external: ['../vendor/*'], legalComments: 'none', plugins: [offline]
 });
 const js = r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const html = readFileSync('public/play.html', 'utf8')
