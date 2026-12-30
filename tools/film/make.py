@@ -1,23 +1,29 @@
-"""Chain Reaction — the players' intro film.
+"""Chain Reaction — the players' intro film: the picture (voice.py and sound.py make the rest).
 Films two kinds of scenes at 1920 x 1080, 30 fps:
   - drawn scenes (film.html): title, the chain, your link, the costs, the goal, the end;
   - the real game (public/play.html, practice mode on the local backend), with captions.
 Film time is driven frame by frame: the page's clock is a fake one, and every
 CSS / Web animation is paused and stepped, so the film is the same on any machine.
+What is said, what is read and when: sheet.py, in beats of the music.
 
-  python3 make.py /path/to/public out.mp4            the film
-  python3 make.py /path/to/public out.mp4 --preview  stills only (one a second), to check before a full render
+  python3 voice.py en MODELS                                    the voice, and whether it fits
+  python3 make.py /path/to/public silent.mp4 --lang=en          the picture
+  python3 make.py /path/to/public silent.mp4 --preview          stills only (one a second), to check before a full render
+  python3 sound.py en track.mp3 silent.mp4 film.mp4             the voice over the music, and the two together
 """
 import asyncio, http.server, socketserver, threading, functools, pathlib, sys, os, subprocess
 from playwright.async_api import async_playwright
+from sheet import LANG, CUES, CHORD, SCENES, FPS, at, scene_times
 
 PUBLIC = pathlib.Path(sys.argv[1]).resolve()
 OUT = pathlib.Path(sys.argv[2]).resolve()
 PREVIEW = '--preview' in sys.argv
 ONLY = [a.split('=')[1] for a in sys.argv if a.startswith('--only=')]
+LG = ([a.split('=')[1] for a in sys.argv if a.startswith('--lang=')] or ['en'])[0]
+L, CAP = LANG[LG], LANG[LG]['CAP']
 HERE = pathlib.Path(__file__).resolve().parent
-WORK = HERE / 'work'; WORK.mkdir(exist_ok=True)
-FPS, VW, VH, DSF = 30, 1440, 810, 4 / 3
+WORK = HERE / 'work' / ('picture-' + LG); WORK.mkdir(parents=True, exist_ok=True)
+VW, VH, DSF = 1440, 810, 4 / 3
 
 CONFIG = b"export const FIREBASE_CONFIG = { apiKey: 'PASTE-FILM' };\nexport const PUBLIC_HOST = '';\nexport const PROJECT_HOSTS = [];\n"
 class H(http.server.SimpleHTTPRequestHandler):
@@ -57,6 +63,8 @@ OVERLAY = r"""(() => {
     @keyframes capin{ from{ opacity:0; transform:translateY(16px); } to{ opacity:1; transform:none; } }
     #film-spot{ position:fixed; z-index:150; border-radius:16px; box-shadow:0 0 0 4px #d4a017, 0 0 0 9999px rgba(10,16,28,.48); pointer-events:none; opacity:0;
                 transition:left .5s, top .5s, width .5s, height .5s, opacity .4s; left:400px; top:300px; width:600px; height:200px; }
+    .rule{ transition:border-color .25s, box-shadow .25s; }
+    .rule.film-on{ border-color:#d4a017 !important; box-shadow:0 0 0 3px rgba(212,160,23,.45), 0 10px 26px rgba(14,31,60,.16); }
     #film-veil{ position:fixed; inset:0; z-index:300; background:#0e1f3c; pointer-events:none; opacity:1; transition:opacity .45s; }
   `;
   document.head.appendChild(st);
@@ -69,8 +77,11 @@ OVERLAY = r"""(() => {
       let l = 1e9, t = 1e9, r = -1e9, b = -1e9;
       sels.forEach((s) => { const el = document.querySelector(s); if(!el) return; const q = el.getBoundingClientRect();
         l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom); });
-      Object.assign(spot.style, { left:(l - 8) + 'px', top:(t - 8) + 'px', width:(r - l + 16) + 'px', height:(b - t + 16) + 'px', opacity:1 });
+      if(!Number(spot.style.opacity)){ spot.style.transition = 'opacity .4s'; }          /* it opens where it is wanted; from there it moves */
+      Object.assign(spot.style, { left:(l - 8) + 'px', top:(t - 8) + 'px', width:(r - l + 16) + 'px', height:(b - t + 16) + 'px' });
+      spot.getBoundingClientRect(); spot.style.transition = Number(spot.style.opacity) ? '' : 'opacity .4s'; spot.style.opacity = 1;
     },
+    light(ns){ ns.forEach((n) => { const c = document.querySelector('#brief-rules .rule:nth-child(' + n + ')'); if(c) c.classList.add('film-on'); }); },
     veil(on){ veil.style.opacity = on ? 1 : 0; }
   };
 })()"""
@@ -79,6 +90,7 @@ class Shot:
     """one scene: frames go to its own encoded file (or, in preview, one still a second)"""
     def __init__(self, pg, name, clock=False):
         self.pg, self.name, self.clock, self.n, self.proc = pg, name, clock, 0, None
+        self.f0, self.f1 = scene_times(name)
     async def __aenter__(self):
         if not PREVIEW:
             self.tmp = WORK / (self.name + '.part.mp4')
@@ -86,42 +98,64 @@ class Shot:
                 '-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-r', str(FPS), str(self.tmp), stdin=asyncio.subprocess.PIPE)
         return self
     async def __aexit__(self, et, ev, tb):
+        if et is None: assert self.n == self.f1 - self.f0, f'{self.name}: {self.n} frames, {self.f1 - self.f0} wanted'
         if self.proc:
             self.proc.stdin.close(); code = await self.proc.wait()
             if code == 0 and et is None: os.replace(self.tmp, WORK / (self.name + '.mp4'))
-        print(f'  {self.name}: {self.n} frames ({self.n / FPS:.1f} s)')
+        print(f'  {self.name}: {self.f0 / FPS:.2f} s -> {self.f1 / FPS:.2f} s, {self.n} frames', flush=True)
     async def tick(self):
         if self.clock: await self.pg.clock.run_for(33 if self.n % 3 else 34)
         await self.pg.evaluate(STEP, 1000 / FPS)
-        self.n += 1
+        self.n += 1; t = self.f0 + self.n - 1                                    # the frame just drawn, counted from the start of the film
         if PREVIEW:
-            if self.n % FPS == FPS // 2: await self.pg.screenshot(path=str(WORK / f'still-{self.name}-{self.n // FPS:02d}.jpg'), type='jpeg', quality=88)
+            if t % FPS == FPS // 2: await self.pg.screenshot(path=str(WORK / f'still-{t // FPS:03d}.jpg'), type='jpeg', quality=88)
         else:
             self.proc.stdin.write(await self.pg.screenshot(type='jpeg', quality=92)); await self.proc.stdin.drain()
-    async def hold(self, seconds):
-        for _ in range(round(seconds * FPS)): await self.tick()
+    async def until(self, beat, later=0):
+        """go on to a beat of the music (and some seconds after it)"""
+        stop = round((at(beat) + later) * FPS) - self.f0
+        while self.n < stop: await self.tick()
+    async def end(self, before=0):
+        while self.n < self.f1 - self.f0 - round(before * FPS): await self.tick()
 
-async def drawn(pg, sid, seconds):
-    """a scene of film.html, faded out over its last moments"""
-    async with Shot(pg, sid) as s:
-        await pg.evaluate('(id) => window.scene(id)', sid)
-        await s.hold(seconds - 0.5)
-        await pg.evaluate('(id) => window.sceneOut(id)', sid)
-        await s.hold(0.5)
+def moments(name):
+    """when the elements of a drawn scene appear, in seconds into the scene: a little before their word"""
+    s0 = scene_times(name)[0] / FPS
+    b = lambda beat: round(at(beat) - s0, 3)
+    c = lambda key, i, later=0: round(at(CUES[key][i]) + later - .08 - s0, 3)
+    return {
+        's-title': lambda: dict(brand=.1, name=b(0) - .16, tag=b(1), how=c('title', 1)),
+        's-chain': lambda: dict({ f'n{k}': b(5.7 + k / 2) for k in range(5) }, goods=c('chain', 1), orders=c('chain', 2), each=c('chain', 3)),
+        's-yours': lambda: dict(mine=c('yours', 0, .45), own=c('yours', 1), share=c('yours', 2)),
+        's-costs': lambda: dict(stock=c('costs', 1), owe=c('costs', 2), twice=c('costs', 2, L['TWICE'])),
+        's-goal': lambda: dict(lowest=c('goal', 1), stock=c('goal', 1, .5), plus=c('goal', 1, .75), owe=c('goal', 1, .85), when=c('goal', 1, L['ATEND'] + .3)),
+        's-end': lambda: dict(todo1=c('end', 1), todo2=c('end', 2), todo3=c('end', 3), last=b(CHORD) - .12),
+    }[name]()
+
+async def drawn(pg, name):
+    """a scene of film.html, faded out over its last moments - but the last one stays: it says what to do next"""
+    async with Shot(pg, name) as s:
+        await pg.evaluate('([id, when]) => window.scene(id, when)', [name, moments(name)])
+        if name != SCENES[-1][0]:
+            await s.end(before=.45); await pg.evaluate('(id) => window.sceneOut(id)', name)
+        await s.end()
 
 async def main():
     port = serve(); base = f'http://127.0.0.1:{port}/'
     want = lambda name: not ONLY or name in ONLY
-    order = ['s-title', 's-chain', 's-yours', 'ui-brief', 'ui-board', 's-costs', 's-goal', 's-end']
+    order = [n for n, _ in SCENES]
     async with async_playwright() as pw:
         br = await pw.chromium.launch()
         ctx = await br.new_context(viewport={'width': VW, 'height': VH}, device_scale_factor=DSF)
 
         # ---- the drawn scenes
-        pg = await ctx.new_page()
-        await pg.goto((HERE / 'film.html').as_uri()); await pg.wait_for_timeout(300)
-        for sid, sec in [('s-title', 4.6), ('s-chain', 9.6), ('s-yours', 7.6)]:
-            if want(sid): await drawn(pg, sid, sec)
+        if any(want(n) for n in order if n.startswith('s-')):
+            pg = await ctx.new_page()
+            await pg.goto((HERE / 'film.html').as_uri()); await pg.wait_for_timeout(300)
+            await pg.evaluate('(t) => window.words(t)', L['PAGE'])
+            for name in order:
+                if name.startswith('s-') and want(name): await drawn(pg, name)
+            await pg.close()
 
         # ---- the real game: a practice seat, the Regional hub
         if want('ui-brief') or want('ui-board'):
@@ -137,40 +171,39 @@ async def main():
             await g.evaluate("""() => { document.getElementById('brief-where').textContent = '— Ops seminar'; document.getElementById('brief-sub').textContent = 'Leather goods · chain Kobe';
               const st = document.createElement('style'); st.textContent = '#g-sub{ visibility:hidden; position:relative; overflow:visible !important; min-width:360px; } #g-sub:after{ content:"Leather goods · chain Kobe · Ops seminar"; visibility:visible; position:absolute; left:0; top:0; white-space:nowrap; }'; document.head.appendChild(st); }""")
             await g.clock.pause_at(await g.evaluate('Date.now()') + 1000)
-            cap = lambda n, html: g.evaluate('([n, h]) => window.film.cap(n, h)', [n, html])
-            spot = lambda sels: g.evaluate('(s) => window.film.spot(s)', sels)
+            cap = lambda n, key: g.evaluate('([n, h]) => window.film.cap(n, h)', [n, CAP[key] if key else ''])
+            spot = lambda *sels: g.evaluate('(s) => window.film.spot(s)', list(sels) or None)
             veil = lambda on: g.evaluate('(on) => window.film.veil(on)', on)
+            light = lambda *ns: g.evaluate('(ns) => window.film.light(ns)', list(ns))
+            OIN, IN, OUT_, SHIP, ME, ACT = '[data-track="oin"]', '[data-track="in"]', '[data-track="oout"]', '[data-track="ship"]', '[data-me]', '#action'
 
             async with Shot(g, 'ui-brief', clock=True) as s:
-                await veil(False); await cap(None, 'First, <b>your briefing</b>: your link, the delays, the costs, the rules.')
-                await s.hold(4.6)
-                await veil(True); await s.hold(0.5)
+                await veil(False); await cap(None, 'brief')
+                for (later, cards) in zip(L['BRIEF'], [(3, 4), (5, 6), (8, 9)]):         # the delays, the costs, the rules: the cards light up when they are named
+                    await s.until(CUES['brief'][0], later); await light(*cards)
+                await s.end(before=.5); await veil(True); await s.end()
             await g.click('#btn-board'); await cap(None, ''); await g.clock.run_for(200)
             async with Shot(g, 'ui-board', clock=True) as s:
-                await veil(False); await s.hold(0.4)
-                await cap(None, 'This is <b>your board</b>. Your place in the chain is always at the top.'); await spot(['#chainband .n.me']); await s.hold(4.4)
-                await cap(None, 'Every week has <b>four steps</b>. One button takes you to the next.'); await spot(['#action']); await s.hold(4.2)
-                # 1. goods in
-                await cap(1, '<b>Goods in.</b> What your supplier sent arrives.'); await spot(['[data-track="in"]', '[data-me]']); await s.hold(3.0)
-                await g.click('#b-next'); await s.hold(2.4)
+                await veil(False); await s.until(40.6); await cap(None, 'board')
+                await s.until(CUES['board'][1]); await spot(ACT)
+                # 1. goods in: the truck is unloaded on the second piece of the sentence
+                await s.until(46); await cap(1, 'step1'); await spot(IN, ME)
+                await s.until(49); await g.click('#b-next')
                 # 2. order in
-                await cap(2, '<b>Order in.</b> Your customer’s order reaches you.'); await spot(['[data-me]', '[data-track="oin"]']); await s.hold(3.4)
-                await g.click('#b-next'); await cap(3, '<b>Ship.</b> You send what you can. What you cannot send stays owed.'); await spot(['[data-me]', '[data-track="ship"]']); await s.hold(5.0)
+                await s.until(53); await cap(2, 'step2'); await spot(ME, OIN)
+                # 3. ship
+                await s.until(60); await g.click('#b-next'); await cap(3, 'step3'); await spot(ME, SHIP)
                 # 4. your order
-                await g.click('#b-next'); await cap(4, '<b>Your order.</b> You decide how much to ask your supplier for.'); await spot(['#action']); await s.hold(3.0)
-                await cap(4, 'It starts at 0. <b>↑</b> and <b>↓</b> set the number, <b>Enter</b> places it.')
-                for _ in range(4): await g.keyboard.press('ArrowUp'); await s.hold(0.5)
-                await s.hold(1.6)
-                await g.keyboard.press('Enter'); await cap(4, 'Then you <b>confirm</b> it. After that, an order cannot be changed.'); await s.hold(3.6)
-                await g.click('#b-confirm'); await spot(None)
-                await cap(None, 'Then a new week starts: everything on its way moves <b>one place</b>.'); await s.hold(4.8)
-                await cap(None, '<b>Orders and goods take time to travel.</b> Your briefing tells you how long.'); await spot(['[data-track="oout"]', '[data-track="in"]']); await s.hold(4.8)
-                await spot(None); await veil(True); await s.hold(0.5)
+                await s.until(68); await g.click('#b-next'); await cap(4, 'step4'); await spot(ACT)
+                await s.until(75); await cap(4, 'order')
+                for k in range(4): await s.until(CUES['order'][0], .1 + k * .2); await g.keyboard.press('ArrowUp')
+                await s.until(CUES['order'][0], L['ENTER']); await g.keyboard.press('Enter'); await spot(ACT)          # the panel is a little lower now
+                # and the next week
+                await s.until(84); await g.click('#b-confirm'); await spot(); await cap(None, 'week2')
+                await s.until(CUES['week2'][1], -.1); await cap(None, 'travel'); await spot(OUT_, IN)
+                await s.end(before=.55); await spot(); await veil(True); await s.end()
             print('  game page errors:', errs[:5])
             await g.close()
-
-        for sid, sec in [('s-costs', 7.8), ('s-goal', 6.8), ('s-end', 6.4)]:
-            if want(sid): await drawn(pg, sid, sec)
         await br.close()
 
     if PREVIEW: return
