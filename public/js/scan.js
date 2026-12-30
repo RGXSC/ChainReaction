@@ -3,7 +3,7 @@
    -------------------------------------------------------------------------
    Used by the sign-in screen (play.js); the same reader as Sold Out's. The
    picture stays on the computer: it is looked at in the page and dropped.
-   Two readers, loaded on the first click only: zxing (WebAssembly, 1 MB),
+   Two readers, loaded on the first click only: zxing (WebAssembly, 0.4 MB),
    which copes with a card held askew or a little out of focus, and jsQR
    (plain script) where the browser refuses WebAssembly.
    ========================================================================= */
@@ -26,12 +26,25 @@ function script(src){
     document.head.appendChild(s);
   });
 }
+/* zxing itself, from the copy we compressed (0.4 MB instead of 1: fifty
+   computers fetch it in the same minute). A browser that cannot unpack it, or
+   a network that refuses the file, gets the plain one. */
+async function wasm(){
+  try{
+    const r = await fetch(file('zxing-reader.wasm.gz')), b = r.ok ? await r.arrayBuffer() : null, h = b && new Uint8Array(b, 0, 2);
+    if(h && h[0] === 0x1f && h[1] === 0x8b) return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    if(h && h[0] === 0 && h[1] === 0x61) return b;              /* unpacked on the way by the server */
+  }catch(e){ /* the plain copy */ }
+  const r = await fetch(file('zxing-reader.wasm'));
+  if(!r.ok) throw new Error('wasm ' + r.status);
+  return r.arrayBuffer();
+}
 /* the reader: a picture (ImageData) in, the text of its code out ('' when there is none) */
 export function reader(){
   if(!ready){
     ready = (async () => {
       try{
-        const [bin] = await Promise.all([fetch(file('zxing-reader.wasm')).then((r) => { if(!r.ok) throw new Error('wasm ' + r.status); return r.arrayBuffer(); }), script(file('zxing-reader.js'))]);
+        const [bin] = await Promise.all([wasm(), script(file('zxing-reader.js'))]);
         const Z = window.ZXingWASM; await Z.prepareZXingModule({ overrides:{ wasmBinary:bin }, fireImmediately:true });
         const how = { formats:['QRCode'], tryHarder:true, tryRotate:true, tryInvert:false, tryDownscale:true, maxNumberOfSymbols:1 };
         return async (img) => { const r = await Z.readBarcodes(img, how); return r[0] && r[0].isValid ? r[0].text : ''; };

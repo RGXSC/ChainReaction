@@ -3,8 +3,9 @@
    pages (admin, live screen, debrief): the same replay of the orders, the
    same "closed" week, on every page.
    ========================================================================= */
+import * as S from './store.js';
 import { normalize, simulate, stats } from './engine.js';
-import { weeksOf } from './match.js';
+import { P, weeksOf, roomWeek } from './match.js';
 
 export function chainInfo(matchId, M, c, ordersDoc){
   const W = weeksOf(M);
@@ -34,4 +35,22 @@ export function roomInfo(matchId, M, chains, ordersDocs){
     x.finished = x.closed >= W;
   });
   return list;
+}
+
+/* While the room waits for some chains ("Others wait", match.waitAny), the
+   facilitators' pages say in the match itself up to which week it is open
+   (match.openTo): the players' pages listen to the match already, so a week
+   opens with one write, and nobody has to watch the hands of everybody else.
+   list: the chains as match.js counts them, { id, data:{ weekDone, active } }.
+   patience: the live screen lets the console go first, and does it alone if
+   the console is closed. */
+let opening = 0, openTimer = null, openAt = 0;
+export function keepRoomOpen(matchId, M, list, patience){
+  const w = M && M.started && M.waitAny && list.length ? roomWeek(M, list) : 0;
+  if(!w || w === M.openTo){ clearTimeout(openTimer); opening = 0; return; }
+  if(opening === w && Date.now() - openAt < (patience || 0) + 4000) return;      /* being done */
+  clearTimeout(openTimer); opening = w; openAt = Date.now();
+  openTimer = setTimeout(() => {
+    S.updateDoc(P.match(matchId), { openTo:w }).catch((e) => { opening = 0; console.warn('the room not opened', e); });
+  }, patience || 0);
 }

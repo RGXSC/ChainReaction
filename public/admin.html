@@ -259,19 +259,19 @@
 <script type="module">
 import * as S from './js/store.js';
 import { P, SUPER, ADMIN, REVOKED, ROLE_LABEL, loginToEmail, emailToLogin, weeksOf, DEFAULT_WEEKS, MIN_WEEKS, MAX_WEEKS,
-         openWeek, syncedWeek, frontWeek, activeProgress, seatLink, playAddress, newMatchId, cityOrder, cityName, randomPrefix,
+         openWeek, roomWeek, syncedWeek, frontWeek, activeProgress, seatLink, playAddress, newMatchId, cityOrder, cityName, randomPrefix,
          seatCode, chainOfSeat, linkOfSeat, codeLabel, seatKey, newPassword, fmt, esc, plural } from './js/match.js';
 import { qrSVG } from './js/qr.js';
 import { PRODUCTS, PRODUCT_KEYS, DEMAND_KINDS, LINKS, presetParams, normalize, simulate, stats, money, demandSeries, STOCK_PCT, SHORT_FACTOR } from './js/engine.js';
 import { icon, linkIcon, productIcon } from './js/icons.js';
 import { mountChart, LINK_COLORS, DEMAND_COLOR } from './js/chart.js';
-import { roomInfo } from './js/room.js';
+import { roomInfo, keepRoomOpen } from './js/room.js';
 
 const $ = (id) => document.getElementById(id);
 const show = (id) => ['v-login', 'v-boot', 'v-noaccess', 'v-main'].forEach((v) => $(v).classList.toggle('hidden', v !== id));
 let me = null, myAdmin = null, admins = [], matches = [];
-let current = null, M = null, chains = [], ordersDocs = {}, clockDoc = undefined, seen = {};
-let unsubMatch = [], unsubList = null, unsubAdmins = null, tick = null, recTimer = null;
+let current = null, M = null, chains = [], ordersDocs = {}, room = undefined, seen = {}, heard = {};
+let unsubMatch = [], unsubList = null, unsubAdmins = null, tick = null;
 const INFO = {};                     /* chain id -> { sim, closed, next, lag, st } */
 const isSuper = () => myAdmin && myAdmin.role === SUPER;
 const activeAdmins = () => admins.filter((a) => a.data.role === SUPER || a.data.role === ADMIN);
@@ -418,8 +418,8 @@ function renderList(){
 /* ========================================================= one match */
 function closeMatch(){
   unsubMatch.forEach((u) => u()); unsubMatch = [];
-  clearInterval(tick); tick = null; clearTimeout(recTimer);
-  current = null; M = null; chains = []; ordersDocs = {}; clockDoc = undefined; seen = {};
+  clearInterval(tick); tick = null;
+  current = null; M = null; chains = []; ordersDocs = {}; room = undefined; seen = {}; heard = {};
   Object.keys(INFO).forEach((k) => delete INFO[k]);
   $('m-view').classList.add('hidden'); $('m-empty').classList.remove('hidden');
 }
@@ -433,14 +433,15 @@ function openMatch(id){
   let codesSet = false;
   unsubMatch.push(S.watchDoc(P.match(id), (d) => { if(!d){ closeMatch(); return; } M = d;
     if(!codesSet){ $('c-codes').checked = !d.started; codesSet = true; if(!d.loginOnly) loginsOnly(id); }
-    computeAll(); renderAll(); }, fail));
-  unsubMatch.push(S.watchCol(P.chains(id), (l) => { chains = l.sort((a, b) => (a.data.order || 0) - (b.data.order || 0));
-    computeAll(); renderAll(); reconcile(); }, fail));
-  unsubMatch.push(S.watchCol(P.ordersAll(id), (l) => { ordersDocs = {}; l.forEach((x) => { ordersDocs[x.id] = x.data; });
-    computeAll(); renderAll(); maybeFinish(); reconcile(); }, fail));
-  unsubMatch.push(S.watchDoc(P.clock(id), (d) => { clockDoc = d; renderAll(); reconcile(); }, fail));
+    computeAll(); renderAll(); openRoom(); }, fail));
+  /* the live screen and the debrief look at the same chains and orders: one listener for this browser */
+  unsubMatch.push(S.watchTogether(P.chains(id), (l) => { chains = l.sort((a, b) => (a.data.order || 0) - (b.data.order || 0));
+    computeAll(); renderAll(); openRoom(); }, fail));
+  unsubMatch.push(S.watchTogether(P.ordersAll(id), (l) => { const was = ordersDocs; ordersDocs = {}; l.forEach((x) => { ordersDocs[x.id] = x.data; });
+    hearOrders(was); computeAll(); renderAll(); maybeFinish(); openRoom(); }, fail));
+  unsubMatch.push(S.watchDoc(P.room(id), (d) => { room = d; if(!d) makeRoom(id); renderAll(); openRoom(); }, fail));
   unsubMatch.push(S.watchCol(P.seenAll(id), (l) => { seen = {}; l.forEach((x) => { seen[x.id] = x.data; }); renderChains(); renderClock(); }, fail));
-  tick = setInterval(() => { if(M){ renderClock(); renderChains(); } }, 15000);
+  tick = setInterval(() => { if(M){ renderClock(); renderChains(); openRoom(); } }, 15000);
 }
 
 /* Seats sign in with their login alone since the end of December 2026. The
@@ -458,7 +459,7 @@ async function loginsOnly(m){
 /* ---------------------------------------------- what each chain is at */
 const W = () => weeksOf(M);
 const botsOf = (c) => [0, 1, 2, 3].map((k) => !!((c.data.bots || {})[String(k + 1)]));
-const waitOf = (cid) => !!(clockDoc && clockDoc.wait && clockDoc.wait[cid] === true);
+const waitOf = (cid) => !!(room && room.wait && room.wait[cid] === true);
 function ordersOf(cid){
   const d = ordersDocs[cid] || {};
   return [0, 1, 2, 3].map((k) => d['o' + (k + 1)] || {});
@@ -472,6 +473,19 @@ function computeAll(){
     INFO[x.id] = x;
   });
 }
+/* An order that comes in says its player is there: the signs of life (seen)
+   are written every five minutes only. A seat handed back to its player gets
+   all the weeks the computer played at once: that is not a sign of life. */
+function hearOrders(was){
+  Object.keys(ordersDocs).forEach((cid) => {
+    if(!was[cid]) return;
+    for(let k = 0; k < LINKS; k++){
+      const n = (d) => Object.keys(d['o' + (k + 1)] || {}).length, more = n(ordersDocs[cid]) - n(was[cid]);
+      if(more === 1 || more === 2) heard[seatCode(cid, k)] = Date.now();
+    }
+  });
+}
+const lastSeen = (s) => Math.max((seen[s] && seen[s].lastSeen) || 0, heard[s] || 0);
 /* the room, as the clock functions take it: one entry per chain */
 function roomList(){
   return chains.map((c) => ({ id:c.id, data:{ weekDone:INFO[c.id] ? Math.min(INFO[c.id].closed, W()) : 0, active:waitOf(c.id) } }));
@@ -574,8 +588,8 @@ function renderChains(){
     const p = I.p, done = Math.min(I.closed, W());
     h += '<tbody class="ch" data-c="' + esc(c.id) + '">';
     for(let k = 0; k < LINKS; k++){
-      const s = seatCode(c.id, k), sn = seen[s] || {};
-      const old = sn.lastSeen && Date.now() - sn.lastSeen > 300000;
+      const s = seatCode(c.id, k), at = I.sim.next[k] > W() ? 0 : lastSeen(s);      /* finished: nobody needs to be there any more */
+      const old = at && Date.now() - at > 420000;
       const isLag = !I.bots[k] && I.lag.indexOf(k) >= 0 && LINKS - I.lag.length > 0 && I.sim.next[k] <= I.sim.known
         && [0, 1, 2, 3].some((j) => j !== k && I.sim.next[j] > I.sim.next[k]);
       h += '<tr data-s="' + esc(s) + '" data-k-link="' + k + '" class="' + (isLag ? 'lag' : '') + (I.bots[k] ? ' bot' : '') + '">';
@@ -596,7 +610,7 @@ function renderChains(){
       h += '<td class="lk">' + linkIcon(k, 20) + esc(p.short[k]) + '</td>'
         + '<td class="player">' + esc(((c.data.players || {})[String(k + 1)]) || '—') + '</td>'
         + '<td>' + seatStatus(c, k) + '</td>'
-        + '<td class="seen' + (old ? ' old' : '') + '">' + ago(sn.lastSeen) + '</td>'
+        + '<td class="seen' + (old ? ' old' : '') + '">' + ago(at) + '</td>'
         + '<td><input type="checkbox" data-a="bot"' + (I.bots[k] ? ' checked' : '') + ' style="width:auto;min-height:0;" aria-label="Computer plays this seat"></td>'
         + '<td class="links"><button type="button" data-a="play" title="Open the seat in a new tab and play in its place">Play ↗</button> '
         + '<button type="button" data-a="link" title="Copy the link that signs this seat in">⧉ Link</button></td>'
@@ -643,28 +657,37 @@ async function saveChainName(cid, v){
    whether they need to look at the room at all */
 async function setWait(cid, on){
   try{
-    const wait = Object.assign({}, (clockDoc && clockDoc.wait) || {}); wait[cid] = on;
-    const any = chains.some((c) => wait[c.id] === true);
+    const waits = (c) => c.id === cid ? on : waitOf(c.id), any = chains.some(waits);
     /* the seats move their hand only while the room waits (match.waitAny): when it starts
        waiting, every hand is set from the orders in the same write, before any page looks */
-    const patch = { wait:{ [cid]: on } };
-    if(any && !M.waitAny) patch.done = handsNow();
-    await S.setDoc(P.clock(current), patch, true);
-    if(any !== !!M.waitAny) await S.updateDoc(P.match(current), { waitAny:any });
+    const ops = [
+      { op:'set', path:P.clock(current), merge:true, data:Object.assign({ wait:{ [cid]: on } }, any && !M.waitAny ? { done:handsNow() } : {}) },
+      { op:'set', path:P.room(current), merge:true, data:{ wait:{ [cid]: on } } }
+    ];
+    if(any !== !!M.waitAny) ops.push({ op:'update', path:P.match(current), data:{ waitAny:any,
+      openTo:any ? roomWeek(M, roomList().map((x, i) => ({ id:x.id, data:{ weekDone:x.data.weekDone, active:waits(chains[i]) } }))) : 0 } });
+    await S.batch(ops);
   }catch(e){ fail(e); }
 }
-/* every seat's hand as the orders tell it (null: the computer plays it) - never behind the clock's */
+/* every seat's hand as the orders tell it (null: the computer plays it) */
 function handsNow(){
-  const cd = (clockDoc && clockDoc.done) || {}, done = {};
+  const done = {};
   chains.forEach((c) => {
-    if(!INFO[c.id]) return;
-    botsOf(c).forEach((b, k) => {
-      const s = seatCode(c.id, k);
-      done[s] = b ? null : Math.max(INFO[c.id].sim.next[k] - 1, Number(cd[s]) || 0);
-    });
+    if(INFO[c.id]) botsOf(c).forEach((b, k) => { done[seatCode(c.id, k)] = b ? null : INFO[c.id].sim.next[k] - 1; });
   });
   return done;
 }
+/* the room's documents, for a match made before clock/room was (December 2026) */
+async function makeRoom(m){
+  try{
+    const c = await S.getDoc(P.clock(m)), wait = {};
+    if(current !== m || room) return;
+    chains.forEach((x) => { wait[x.id] = !!(c && c.wait && c.wait[x.id] === true); });
+    if(!chains.length){ setTimeout(() => { if(current === m && !room) makeRoom(m); }, 1500); return; }      /* the chains are on their way here */
+    await S.batch([{ op:'set', path:P.room(m), data:{ wait } }, ...(c ? [] : [{ op:'set', path:P.clock(m), data:{ done:handsNow(), wait } }])]);
+  }catch(e){ console.warn('no room document', e); }
+}
+const openRoom = () => { if(room) keepRoomOpen(current, M, roomList()); };
 /* A seat handed to the computer orders by the bots' rule from the week it
    has not ordered yet. Handed back, the weeks the bot played are written
    down first, so the past never changes; the player takes over at the week
@@ -677,7 +700,7 @@ function setBot(c, k, on, box){
       if(on){
         await S.batch([
           { op:'set', path:P.chain(current, c.id), merge:true, data:{ bots:{ [String(k + 1)]: true } } },
-          ...(clockDoc ? [{ op:'set', path:P.clock(current), merge:true, data:{ done:{ [s]: null } } }] : [])
+          ...(room ? [{ op:'set', path:P.clock(current), merge:true, data:{ done:{ [s]: null } } }] : [])
         ]);
         toast(name + ' is played by the computer');
       }else{
@@ -687,7 +710,7 @@ function setBot(c, k, on, box){
         await S.batch([
           { op:'set', path:P.orders(current, c.id), merge:true, data:{ ['o' + (k + 1)]: add } },
           { op:'set', path:P.chain(current, c.id), merge:true, data:{ bots:{ [String(k + 1)]: false } } },
-          ...(clockDoc ? [{ op:'set', path:P.clock(current), merge:true, data:{ done:{ [s]: Math.max(0, upto) } } }] : [])
+          ...(room ? [{ op:'set', path:P.clock(current), merge:true, data:{ done:{ [s]: Math.max(0, upto) } } }] : [])
         ]);
         toast(name + ' is back with its player, from week ' + (upto + 1));
       }
@@ -707,7 +730,7 @@ function resetChain(c){
       await S.batch([
         { op:'set', path:P.orders(current, c.id), data:{ o1:{}, o2:{}, o3:{}, o4:{} } },
         { op:'set', path:P.chain(current, c.id), merge:true, data:{ resetAt:Math.max(Date.now(), (c.data.resetAt || 0) + 1) } },     /* later than the last one, whatever two facilitators' clocks say */
-        ...(clockDoc ? [{ op:'set', path:P.clock(current), merge:true, data:{ done } }] : [])
+        ...(room ? [{ op:'set', path:P.clock(current), merge:true, data:{ done } }] : [])
       ]);
       toast(c.data.name + ' restarted');
     });
@@ -726,8 +749,8 @@ function removeChain(c){
       const done = {}; for(let k = 0; k < LINKS; k++) done[seatCode(c.id, k)] = null;
       await S.batch([
         { op:'delete', path:P.orders(current, c.id) }, { op:'delete', path:P.chain(current, c.id) },
-        ...(clockDoc ? [{ op:'set', path:P.clock(current), merge:true, data:{ done, wait:{ [c.id]: null } } }] : []),
-        { op:'update', path:P.match(current), data:{ chainCount:Math.max(0, chains.length - 1) } }
+        ...(room ? [{ op:'set', path:P.clock(current), merge:true, data:{ done, wait:{ [c.id]: null } } }, { op:'set', path:P.room(current), merge:true, data:{ wait:{ [c.id]: null } } }] : []),
+        { op:'update', path:P.match(current), data:{ chainCount:Math.max(0, chains.length - 1), waitAny:chains.some((x) => x.id !== c.id && waitOf(x.id)) } }
       ]);
     });
 }
@@ -759,41 +782,6 @@ function maybeFinish(){
   if(fin !== !!M.finished) S.updateDoc(P.match(current), { finished:fin }).catch(() => {});
 }
 
-/* The clock document follows the orders: a seat's hand is the last week it
-   has ordered (null for a bot), never moved back here - only a restart
-   does that. While the room waits (match.waitAny) players write their own
-   hand with each order; this catches up with anything a page could not
-   write, and drops removed chains. While nobody waits, nobody reads the
-   hands: they are left alone (setWait sets them all when waiting starts). */
-function reconcile(){
-  clearTimeout(recTimer);
-  recTimer = setTimeout(async () => {
-    if(!current || !M || clockDoc === undefined) return;
-    const m = current;
-    try{
-      if(clockDoc === null){
-        const done = {}, wait = {};
-        chains.forEach((c) => { wait[c.id] = false; botsOf(c).forEach((b, k) => { done[seatCode(c.id, k)] = b ? null : (INFO[c.id] ? INFO[c.id].sim.next[k] - 1 : 0); }); });
-        await S.setDoc(P.clock(m), { done, wait });
-        return;
-      }
-      const cd = clockDoc.done || {}, cw = clockDoc.wait || {}, patch = { done:{}, wait:{} };
-      let n = 0;
-      chains.forEach((c) => {
-        if(!INFO[c.id]) return;
-        if(cw[c.id] === undefined || cw[c.id] === null){ patch.wait[c.id] = false; n++; }
-        botsOf(c).forEach((b, k) => {
-          const s = seatCode(c.id, k), want = b ? null : INFO[c.id].sim.next[k] - 1;
-          if(b && cd[s] !== null){ patch.done[s] = null; n++; }
-          else if(!b && M.waitAny && (cd[s] === null || cd[s] === undefined || cd[s] < want)){ patch.done[s] = want; n++; }
-        });
-      });
-      Object.keys(cw).forEach((cid) => { if(cw[cid] !== null && !chains.some((c) => c.id === cid)){ patch.wait[cid] = null; n++; } });
-      if(n && current === m) await S.setDoc(P.clock(m), patch, true);
-    }catch(e){ console.warn('clock not updated', e); }
-  }, 1500);
-}
-
 /* ----------------------------------------------------------- controls */
 $('m-name').addEventListener('change', () => {
   const v = $('m-name').value.trim(); if(!v) return;
@@ -805,7 +793,8 @@ $('b-start').onclick = () => {
   confirmBox('Start the game?', 'Week 1 is already open to every seat. Starting lets week 2 open in each chain as soon as its four links have ordered week 1.'
     + (notIn.length ? ' <b>' + notIn.length + ' ' + plural(notIn.length, 'seat has', 'seats have') + ' not joined yet</b> — their chains wait for them, '
       + 'or tick <b>Computer</b> on those seats.' : ''),
-    'Start', false, () => S.updateDoc(P.match(current), { started:true, startedAt:Date.now(), paused:false, holdWeek:null }));
+    'Start', false, () => S.updateDoc(P.match(current), Object.assign({ started:true, startedAt:Date.now(), paused:false, holdWeek:null },
+      M.waitAny ? { openTo:roomWeek(M, roomList()) } : {})));
 };
 $('b-pause').onclick = () => {
   const open = openWeek(M, roomList());
@@ -838,7 +827,7 @@ async function deleteMatch(){
     ops.push({ op:'delete', path:P.orders(id, c.id) }, { op:'delete', path:P.chain(id, c.id) });
   });
   cl.forEach((x) => ops.push({ op:'delete', path:P.claim(id, x.id) }));
-  if(clockDoc) ops.push({ op:'delete', path:P.clock(id) });
+  if(room) ops.push({ op:'delete', path:P.clock(id) }, { op:'delete', path:P.room(id) });
   await runOps(ops, 5);
   await S.deleteDoc(P.match(id));
   localStorage.removeItem('cr.admin.match');
@@ -974,7 +963,7 @@ function chainOps(m, city, order, params, bots, withClock){
     ops.push({ op:'set', path:P.secret(m, s), data:{ pass:seatKey(s) } }, { op:'set', path:P.code(s), data:{ match:m, chain:city, link:k } });
     done[s] = bots[k] ? null : 0;
   }
-  if(withClock) ops.push({ op:'set', path:P.clock(m), merge:true, data:{ done, wait:{ [city]: false } } });
+  if(withClock) ops.push({ op:'set', path:P.clock(m), merge:true, data:{ done, wait:{ [city]: false } } }, { op:'set', path:P.room(m), merge:true, data:{ wait:{ [city]: false } } });
   return ops;
 }
 $('b-addchain').onclick = async () => {
@@ -984,7 +973,7 @@ $('b-addchain').onclick = async () => {
     const n = Math.max(M.nextChain || 0, chains.reduce((a, c) => Math.max(a, c.data.order || 0), 0) + 1);
     const base = M.params || (chains.length ? chains[chains.length - 1].data.params : presetParams(M.product || 'bag'));
     await S.updateDoc(P.match(current), { nextChain:n + 1, chainCount:chains.length + 1 });
-    await runOps(chainOps(current, city, n, normalize(base), [false, false, false, false], !!clockDoc), 5);
+    await runOps(chainOps(current, city, n, normalize(base), [false, false, false, false], !!room), 5);
     toast('Chain ' + cityName(city) + ' added' + (M.started ? ' — it starts at week 1, at its own pace' : ''));
   }catch(e){ fail(e); }
 };
@@ -1057,7 +1046,7 @@ $('btn-new').onclick = () => {
           started:false, paused:false, holdWeek:null, forceWeek:0, revealed:false, finished:false, waitAny:false,
           weeks, showWeeks:false, product:params.product, params, chainCount:n, nextChain:n + 1, loginOnly:true } }]);
         let clockMade = true;
-        try{ await S.setDoc(P.clock(id), { done:{}, wait:{} }); }
+        try{ await S.batch([{ op:'set', path:P.clock(id), data:{ done:{}, wait:{} } }, { op:'set', path:P.room(id), data:{ wait:{} } }]); }
         catch(e){ clockMade = false; console.warn('no clock document (security rules older than this page?)', e); }
         for(let i = 0; i < n; i++) await runOps(chainOps(id, cities[i], i + 1, params, bots, clockMade), 5);
         close();

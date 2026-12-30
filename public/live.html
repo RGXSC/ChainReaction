@@ -102,16 +102,16 @@
 
 <script type="module">
 import * as S from './js/store.js';
-import { P, weeksOf, openWeek, syncedWeek, esc, fmt } from './js/match.js';
+import { P, weeksOf, openWeek, esc, fmt } from './js/match.js';
 import { LINKS, normalize, simulate, stats, money, moneyAxis } from './js/engine.js';
 import { mountChart, LINK_COLORS, DEMAND_COLOR } from './js/chart.js';
-import { roomInfo } from './js/room.js';
+import { roomInfo, keepRoomOpen } from './js/room.js';
 
 /* chain colours: the dataviz reference categorical palette, dark steps, in fixed order */
 const CHAIN_COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
 const $ = (id) => document.getElementById(id);
 const m = new URLSearchParams(location.search).get('m');
-let M = null, chains = [], orders = {}, clock = null;
+let M = null, chains = [], orders = {}, room = null;
 let waves = false, wasRevealed = null, costChart = null, waveCharts = [];
 
 function msg(t){ $('msg').innerHTML = t; $('v-msg').classList.remove('hidden'); $('v-live').classList.add('hidden'); $('v-waves').classList.add('hidden'); }
@@ -122,9 +122,10 @@ async function boot(){
   S.onAuth((u) => {
     if(!u || u.anon){ msg('Sign in on the <a href="admin.html' + location.search + '">facilitator page</a> first, then reload.'); return; }
     S.watchDoc(P.match(m), (d) => { if(!d){ msg('This match no longer exists.'); return; } M = d; draw(); }, (e) => msg(S.explain(e)));
-    S.watchCol(P.chains(m), (l) => { chains = l.sort((a, b) => (a.data.order || 0) - (b.data.order || 0)); draw(); });
-    S.watchCol(P.ordersAll(m), (l) => { orders = {}; l.forEach((x) => { orders[x.id] = x.data; }); draw(); });
-    S.watchDoc(P.clock(m), (d) => { clock = d; draw(); });
+    /* with the console open in this browser, the chains and the orders come from its listener (store.js watchTogether) */
+    S.watchTogether(P.chains(m), (l) => { chains = l.sort((a, b) => (a.data.order || 0) - (b.data.order || 0)); draw(); });
+    S.watchTogether(P.ordersAll(m), (l) => { orders = {}; l.forEach((x) => { orders[x.id] = x.data; }); draw(); });
+    S.watchDoc(P.room(m), (d) => { room = d; draw(); });
   });
 }
 $('b-waves').onclick = () => { waves = !waves; draw(); };
@@ -133,13 +134,14 @@ window.addEventListener('resize', () => { if(M) draw(true); });
 
 function info(){
   return roomInfo(m, M, chains, orders).map((x, i) => Object.assign(x, {
-    color:i < CHAIN_COLORS.length ? CHAIN_COLORS[i] : '#6b7fa3', wait:!!(clock && clock.wait && clock.wait[x.id]) }));
+    color:i < CHAIN_COLORS.length ? CHAIN_COLORS[i] : '#6b7fa3', wait:!!(room && room.wait && room.wait[x.id]) }));
 }
 let lastKey = '';
 function draw(force){
   if(!M) return;
   const W = weeksOf(M);
   const I = info();
+  if(room) keepRoomOpen(m, M, I.map((x) => ({ id:x.id, data:{ weekDone:x.closed, active:x.wait } })), 1500);      /* the console first: it does this too */
   const finished = I.length > 0 && I.every((x) => x.closed >= W);
   if(wasRevealed !== null && !wasRevealed && M.revealed) waves = true;
   wasRevealed = !!M.revealed;

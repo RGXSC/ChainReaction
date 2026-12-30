@@ -30,23 +30,32 @@ const CACHE_FOR = 10 * 24 * 3600e3;
 const SOLO = 'cr.solo.v1';
 const cacheKey = (m, s) => 'cr.seat.cache.' + m + '.' + s;
 const stepKey = (m, s) => 'cr.seat.step.' + m + '.' + s;
-const BEAT = 180000;
-/* the sign of life (seen/{seat}) goes with an order at most once a minute: every write there is read by
-   the facilitators' pages, and their "Last seen" needs no more */
-const SEEN_EVERY = 60000;
+/* the sign of life (seen/{seat}): on arriving, then every five minutes while the page is in sight. Not with
+   the orders: the facilitator's page sees each of them come in, and knows from that who is there */
+const BEAT = 300000, TICK = 60000;
+/* the chain's orders, for a page that is not listening to them (syncOrders): a look after three minutes
+   on the same week, then less and less often; at once when the page comes back to sight after a minute */
+const LOOK_IDLE = 180000, LOOK_MAX = 1800000, LOOK_BACK = 60000;
+/* the room, when it waits: the facilitator's page says when a week opens (match.openTo). In case that page
+   is closed, the clock is looked at now and then - more often if the last week did not open through it */
+const LOOK_ROOM = 60000, LOOK_ROOM_ALONE = 15000;
 
 const G = {
   mode:null,                         /* 'online' | 'solo' */
   m:null, seat:null, chainId:null, link:0,
   match:null, chain:null, ordersDoc:null, clock:null,
   pending:{},                        /* week -> quantity ordered here, not yet on the server */
+  sent:{},                           /* week -> quantity ordered here, on the server */
+  fresh:true,                        /* the partners' orders are known up to now */
+  held:null,                         /* a chain whose seats changed hands, kept until its orders are read */
   briefed:false, name:'', resetAt:0,
   params:null, weeks:36, bots:[false, false, false, false], seed:'',
   sim:null,
   week:0, step:1, gate:0,            /* the week on screen, its step, the last week the room let through */
   fast:false, solo:null
 };
-let unsubs = [], unsubClock = null, beat = null, pushTimer = null, retryTimer = null, pushing = false;
+let unsubs = [], unsubOrders = null, roomTimer = null, beat = null, pushTimer = null, retryTimer = null, pushing = false;
+let lastLook = 0, lookWait = LOOK_IDLE, looking = false;
 let fastTimer = null, histChart = null, endChart = null, lastWrite = 0;
 let saveState = 'ok', failingSince = 0, saveReason = '';
 /* the order being typed this week: what is in the field, and whether the player is on the confirmation.
@@ -116,10 +125,12 @@ function roomList(){
 /* ---------------------------------------------------------------- route */
 function render(){
   if(!G.params || !G.sim) return;
+  syncOrders();
   band();
-  if(!G.briefed){ show('brief'); renderBrief(); return; }
+  G.playing = false;
+  if(!G.briefed){ syncRoom(false); show('brief'); renderBrief(); return; }
   const sw = seatWeek(G.sim, G.link);
-  if(sw.done){ stopFast(); show('end'); renderEnd(); return; }
+  if(sw.done){ stopFast(); syncRoom(false); show('end'); renderEnd(); return; }
   show('game');
   renderGame(sw);
 }
@@ -232,7 +243,8 @@ function renderGame(sw){
     if(sw.week <= G.gate || roomOpen(sw.week)){ G.gate = sw.week; playing = true; }
     else reason = 'room';
   }else playing = true;
-  syncClockListener(reason === 'room');
+  G.playing = playing;
+  syncRoom(reason === 'room');
 
   /* the week on screen: the one being played, else the last one played */
   const shownWeek = playing ? sw.week : Math.max(1, Math.min(G.sim.known, sw.week - 1));
@@ -294,9 +306,7 @@ function setKpi(id, v, badIfPositive){
   el.classList.toggle('zero', !badIfPositive && v === 0);
 }
 function roomOpen(w){
-  if(G.mode !== 'online') return true;
-  if(G.match && G.match.waitAny && !G.clock) return false;      /* not known yet: the listener brings it */
-  return roomAllows(G.match, w, roomList());
+  return G.mode !== 'online' || roomAllows(G.match, w, roomList());
 }
 
 /* --------------------------------------------------------- the action */
@@ -394,13 +404,14 @@ function waitingHTML(sw, reason){
   }
   if(reason === 'chain'){
     const dots = [0, 1, 2, 3].map((k) => {
-      const ok = G.sim.next[k] > prev;
+      const ok = k === G.link || ((G.fresh || G.bots[k]) && G.sim.next[k] > prev);
       return '<span class="' + (ok ? 'ok' : '') + '"><i></i>' + esc(p.short[k]) + (G.bots[k] && k !== G.link ? ' · computer' : '') + '</span>';
     }).join('');
     const n = [0, 1, 2, 3].filter((k) => G.sim.next[k] > prev).length;
     return '<span class="pill">Week ' + w + '</span><h2>Week ' + w + ' opens soon</h2>'
       + '<p>Every link plays the same week. Week ' + w + ' opens as soon as every link of your chain has placed its order for week '
-      + prev + '.</p><p class="small" style="margin:0;"><b>' + n + ' of 4</b> links have ordered.</p><div class="dots">' + dots + '</div>'
+      + prev + '.</p><p class="small" style="margin:0;">' + (G.fresh ? '<b>' + n + ' of 4</b> links have ordered.' : 'Your order is placed.')      /* no count before the partners' orders are here */
+      + '</p><div class="dots">' + dots + '</div>'
       + pendingNote();
   }
   /* the room */
@@ -408,7 +419,6 @@ function waitingHTML(sw, reason){
   let h = '<span class="pill">Week ' + w + '</span>';
   if(!m.started) h += '<h2>Week ' + w + ' opens soon</h2><p>Your chain is ready. Week ' + w + ' opens when your facilitator starts the game.</p>';
   else if(m.paused && m.holdWeek && w > m.holdWeek) h += '<h2>Paused by the facilitator</h2><p>Week ' + w + ' opens when the game resumes. Take the time to look at your board.</p>';
-  else if(m.waitAny && !G.clock) h += '<h2>Week ' + w + '</h2><p>Checking where the other chains are…</p>';
   else h += '<h2>Week ' + w + ' opens soon</h2><p>Your chain is ready. The room keeps the same pace: week ' + w
     + ' opens when the other chains have closed week ' + prev + '.</p>';
   return h + pendingNote();
@@ -454,6 +464,7 @@ function placeOrder(w, n){
     saveSolo();
   }else{
     G.pending[w] = n;
+    G.fresh = false;                                       /* the partners may have ordered since this page last heard of them */
     cacheLocal();
     schedulePush(0);
   }
@@ -1085,6 +1096,7 @@ function applyChain(){
        device that had not begun has nothing to forget, and is not told) */
     const had = G.briefed || Object.keys(G.pending).length > 0;
     G.resetAt = c.resetAt || 0;
+    G.ordersDoc = {}; G.sent = {};                         /* every order of the chain was erased with it */
     G.pending = {}; G.week = 0; G.step = 1; G.gate = 0; G.briefed = false;
     try{ sessionStorage.removeItem(stepKey(G.m, G.seat)); }catch(e){}
     if(had) toast('Your facilitator restarted your chain');
@@ -1102,6 +1114,7 @@ async function enter(m, seat){
   G.mode = 'online'; G.m = m; G.seat = seat; G.chainId = chainOfSeat(seat); G.link = linkOfSeat(seat);
   const cache = readCache(m, seat) || {};
   G.pending = cache.pending || {}; G.briefed = !!cache.briefed; G.name = cache.name || ''; G.resetAt = cache.resetAt || 0;
+  G.sent = {}; G.fresh = true; G.held = null;
   try{
     G.match = await S.getDoc(P.match(m));
     G.chain = await S.getDoc(P.chain(m, G.chainId));
@@ -1112,6 +1125,7 @@ async function enter(m, seat){
     G.match = cache.match; G.chain = cache.chain; G.ordersDoc = cache.orders || {};
     toast('No connection — continuing from the copy on this computer');
   }
+  lastLook = Date.now();
   applyChain();
   dropSeenPending();
   cacheLocal();
@@ -1121,12 +1135,9 @@ async function enter(m, seat){
   }, onDenied));
   unsubs.push(S.watchDoc(P.chain(m, G.chainId), (d) => {
     if(!d){ signOut(true); return; }             /* the facilitator removed the chain */
-    G.chain = d; applyChain(); cacheLocal(); recompute();
-  }, onDenied));
-  unsubs.push(S.watchDoc(P.orders(m, G.chainId), (d) => {
-    G.ordersDoc = d || {};
-    dropSeenPending();
-    cacheLocal(); recompute();
+    const old = G.chain || {}, seats = (c) => [1, 2, 3, 4].map((k) => !!((c.bots || {})[k])).join();
+    if(seats(d) !== seats(old) && (d.resetAt || 0) === (old.resetAt || 0)){ changeSeats(d); return; }
+    G.held = null; G.chain = d; applyChain(); cacheLocal(); recompute();
   }, onDenied));
   recompute();
   if(Object.keys(G.pending).length) schedulePush(0);
@@ -1144,16 +1155,86 @@ function dropSeenPending(){
 }
 const onDenied = (e) => { if(isDenied(e)) signOut(true); };
 
-/* The clock of the room, listened to only while this seat waits for other
-   chains at the start of a week - and only if the facilitator makes the
-   room wait at all (match.waitAny). */
-function syncClockListener(want){
-  want = want && G.mode === 'online' && !!(G.match && G.match.waitAny);
-  if(want && !unsubClock){
-    unsubClock = S.watchDoc(P.clock(G.m), (d) => { G.clock = d || { done:{}, wait:{} }; render(); }, onDenied);
-  }else if(!want && unsubClock){
-    unsubClock(); unsubClock = null; G.clock = null;
+/* The orders of the chain are listened to only while they can change this
+   screen: this seat has ordered and waits for its partners, the computer
+   plays it, or the chain is finishing. While its player plays the week,
+   nothing there can (an order placed never changes), and Firestore bills
+   every order to every page that listens. Its own order goes first: the
+   answer then holds it, and what the partners have ordered meanwhile. */
+function ordersWanted(){
+  if(G.mode !== 'online' || !G.sim) return false;
+  if(G.sim.next.every((n) => n > G.weeks)) return false;
+  const sw = seatWeek(G.sim, G.link);
+  return G.bots[G.link] || sw.done || sw.waiting;
+}
+function syncOrders(){
+  const want = ordersWanted();
+  if(want && !unsubOrders){
+    if(Object.keys(G.pending).length && saveState === 'ok') return;
+    unsubOrders = S.watchDoc(P.orders(G.m, G.chainId), gotOrders, onDenied);
+  }else if(!want && unsubOrders){
+    unsubOrders(); unsubOrders = null;
+    lastLook = Date.now(); lookWait = LOOK_IDLE;
   }
+}
+function gotOrders(d){
+  d = d || {};
+  const o = 'o' + (G.link + 1);
+  /* what the server has taken from this seat is never taken back by an older answer */
+  if(Object.keys(G.sent).some((w) => (d[o] || {})[w] === undefined)) d = Object.assign({}, d, { [o]: Object.assign({}, G.sent, d[o]) });
+  G.ordersDoc = d; G.fresh = true;
+  dropSeenPending();
+  cacheLocal(); recompute();
+}
+/* A seat handed to the computer, or back to its player: the numbers depend on
+   what that seat had ordered by then, and the page may not know it. The orders
+   are read first, and both show together. */
+async function changeSeats(d){
+  G.held = d;
+  let o = null;
+  try{ o = await S.getDoc(P.orders(G.m, G.chainId)); }
+  catch(e){ if(!isDenied(e)) setTimeout(() => { if(G.held === d) changeSeats(d); }, 3000); return; }
+  if(G.held !== d || G.mode !== 'online') return;          /* changed again meanwhile, or this page left */
+  G.held = null; G.chain = d; applyChain(); gotOrders(o);
+}
+/* A page that is not listening looks now and then all the same: the facilitator
+   may have played the seat from another screen (Play), or the computer slept.
+   Otherwise the player finds out on ordering: the first order of a week wins. */
+async function lookAtOrders(){
+  if(looking || unsubOrders || G.mode !== 'online') return;
+  looking = true; lastLook = Date.now();
+  try{
+    const m = G.m, seat = G.seat, d = await S.getDoc(P.orders(m, G.chainId));
+    if(d && !unsubOrders && G.mode === 'online' && G.m === m && G.seat === seat && JSON.stringify(d) !== JSON.stringify(G.ordersDoc)) gotOrders(d);
+  }catch(e){}
+  looking = false;
+}
+function lookIfIdle(back){
+  if(G.mode !== 'online' || !G.playing || unsubOrders || document.hidden || navigator.onLine === false) return;
+  const since = Date.now() - lastLook;
+  if(back ? since < LOOK_BACK : since < lookWait) return;
+  if(!back) lookWait = Math.min(LOOK_MAX, lookWait * 2);
+  lookAtOrders();
+}
+
+/* The room, when it waits for some chains (match.waitAny): the match, which
+   every page has, says up to which week it is open. While this seat waits
+   for that alone, the clock is looked at now and then, in case no
+   facilitator's page is there to say it. */
+function syncRoom(want){
+  const M = G.match || {};
+  want = want && G.mode === 'online' && !!M.started && !!M.waitAny && !(M.paused && M.holdWeek && G.sim.next[G.link] > M.holdWeek);
+  if(!want){ clearTimeout(roomTimer); roomTimer = null; G.clock = null; return; }
+  if(roomTimer) return;
+  const w = G.sim.next[G.link], m = G.m;
+  roomTimer = setTimeout(async () => {
+    let d = null;
+    try{ d = await S.getDoc(P.clock(m)); }catch(e){}
+    roomTimer = null;
+    if(G.mode !== 'online' || G.m !== m) return;
+    if(d) G.clock = d;
+    render();
+  }, (M.openTo || 0) >= w - 1 ? LOOK_ROOM : LOOK_ROOM_ALONE);
 }
 
 function schedulePush(ms){
@@ -1166,19 +1247,18 @@ async function doPush(){
   if(!weeks.length) return;
   pushing = true;
   const w = weeks[0], q = G.pending[w], n = String(G.link + 1);
-  /* the order, and with it: this seat's hand of the room clock - only while the room waits for a
+  /* the order, and with it this seat's hand of the room clock - only while the room waits for a
      chain (match.waitAny: nobody reads the hands otherwise; the facilitator's page sets them all
-     when the room starts waiting) - and the sign of life, once a minute at most */
+     when the room starts waiting) */
   const order = { op:'set', path:P.orders(G.m, G.chainId), merge:true, data:{ ['o' + n]: { [w]: q } } };
   const hand = G.match && G.match.waitAny ? { op:'set', path:P.clock(G.m), merge:true, data:{ done:{ [G.seat]: w } } } : null;
-  const life = Date.now() - lastWrite >= SEEN_EVERY ? { op:'set', path:P.seen(G.m, G.seat), merge:true, data:{ lastSeen:Date.now(), week:w + 1 } } : null;
-  const ops = [order, hand, life].filter(Boolean);
+  const ops = [order, hand].filter(Boolean);
   try{
     if(S.BACKEND === 'local'){
       /* no security rules here: the first order of a week wins, as on Firebase */
       const srv = await S.getDoc(P.orders(G.m, G.chainId));
       const have = srv && srv['o' + n] && srv['o' + n][w];
-      if(have !== undefined){ G.ordersDoc = srv; dropSeenPending(); throw { skip:true }; }
+      if(have !== undefined){ G.ordersDoc = srv; G.fresh = true; dropSeenPending(); throw { skip:true }; }
     }
     try{ await S.batch(ops); }
     catch(err){
@@ -1193,17 +1273,21 @@ async function doPush(){
         if(!isDenied(err2)) throw err2;
         /* refused: the week was already ordered from another screen */
         const srv = await S.getDoc(P.orders(G.m, G.chainId));
-        if(srv && srv['o' + n] && srv['o' + n][w] !== undefined){ G.ordersDoc = srv; dropSeenPending(); throw { skip:true }; }
+        if(srv && srv['o' + n] && srv['o' + n][w] !== undefined){ G.ordersDoc = srv; G.fresh = true; dropSeenPending(); throw { skip:true }; }
         throw err2;
       }
     }
-    if(life) lastWrite = Date.now();
-    delete G.pending[w];
+    if(G.pending[w] === q){
+      /* taken by the server: it stands among the chain's orders from now on, whether this page listens to them or not */
+      G.sent[w] = q;
+      G.ordersDoc = Object.assign({}, G.ordersDoc, { ['o' + n]: Object.assign({}, (G.ordersDoc || {})['o' + n], { [w]: q }) });
+      delete G.pending[w];
+    }
     cacheLocal();
     if(saveState !== 'ok'){ setSaveState('ok'); toast('Sent — you are online again'); }
   }catch(err){
     if(err && err.skip){ cacheLocal(); recompute(); }
-    else if(isDenied(err) && G.bots[G.link]){
+    else if(isDenied(err) && (G.bots[G.link] || (G.held && (G.held.bots || {})[n]))){
       /* the facilitator handed the seat to the computer meanwhile: the bot orders that week */
       delete G.pending[w]; cacheLocal(); setSaveState('ok');
     }
@@ -1221,18 +1305,22 @@ async function doPush(){
   }
 }
 
-/* the facilitator sees when each seat was last active (lastWrite: the last sign of life written) */
+/* the facilitator sees when each seat was last there (lastWrite: the last sign of life written) */
 function beatNow(){
   if(G.mode !== 'online' || navigator.onLine === false || document.hidden) return;
   lastWrite = Date.now();
   S.setDoc(P.seen(G.m, G.seat), { lastSeen:lastWrite, name:G.name || null }, true).catch(() => {});
 }
 function startHeartbeat(){
-  const ping = () => { if(Date.now() - lastWrite >= BEAT) beatNow(); };
-  if(!beat) document.addEventListener('visibilitychange', () => { if(!document.hidden && beat) ping(); });
+  const tick = () => {
+    if(G.sim && G.sim.next[G.link] > G.weeks) return;      /* the game is over for this seat: nobody waits for it any more */
+    if(Date.now() - lastWrite >= BEAT - TICK / 2) beatNow();
+    lookIfIdle();
+  };
+  if(!beat) document.addEventListener('visibilitychange', () => { if(!document.hidden && beat){ tick(); lookIfIdle(true); } });
   clearInterval(beat);
   beatNow();
-  beat = setInterval(ping, BEAT);
+  beat = setInterval(tick, TICK);
 }
 
 /* one banner for everything about the connection */
@@ -1281,8 +1369,8 @@ function signOut(forget){
     try{ const l = JSON.parse(localStorage.getItem(LAST)); if(l && l.code === G.seat) localStorage.removeItem(LAST); }catch(e){}
   }
   unsubs.forEach((u) => { try{ u(); }catch(e){} }); unsubs = [];
-  if(unsubClock){ try{ unsubClock(); }catch(e){} unsubClock = null; }
-  clearInterval(beat); clearTimeout(pushTimer); clearTimeout(retryTimer);
+  if(unsubOrders){ try{ unsubOrders(); }catch(e){} unsubOrders = null; }
+  clearInterval(beat); clearTimeout(pushTimer); clearTimeout(retryTimer); clearTimeout(roomTimer);
   sessionStorage.removeItem(SESS);
   G.mode = null; document.body.inert = true;               /* nothing more to play on this page: it is on its way out */
   const be = new URLSearchParams(location.search).get('backend');
@@ -1309,7 +1397,7 @@ async function claim(m, code, oldKey){
    on another screen (its sign of life is fresh, and this computer never played
    it), the player is asked before anything else - by a link nobody is: it
    cannot be mistyped, and a facilitator's Play takes a seat on purpose. */
-const TAKEN = 4 * 60e3;
+const TAKEN = BEAT + 2 * TICK;
 async function takenBy(m, code){
   if(readCache(m, code)) return null;
   try{

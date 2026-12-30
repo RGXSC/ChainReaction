@@ -52,6 +52,42 @@ export const listCol       = (p, w) => impl.listCol(p, w);
 export const watchDoc      = (p, cb, err) => impl.watchDoc(p, cb, err);
 export const watchCol      = (p, cb, err, w) => impl.watchCol(p, cb, err, w);
 
+/* One listener for all the facilitator's tabs of a browser. The console, the
+   live screen and the debrief look at the same orders, and Firestore bills
+   every order to each of them: here one tab listens to the server and passes
+   everything on to the others, on this computer (BroadcastChannel). A Web Lock
+   says which one: when that tab goes, the next takes over by itself. A tab that
+   gets no answer (the other one put to sleep by the browser), or a browser
+   without locks or channels, listens for itself. */
+const FEED_ASK = 20000, FEED_SILENCE = 2500;
+export function watchTogether(p, cb, err){
+  let ch = null;
+  try{ if(navigator.locks && navigator.locks.request) ch = new BroadcastChannel('cr.feed ' + p); }catch(e){ ch = null; }
+  if(!ch) return watchCol(p, cb, err);
+  let un = null, list = null, no = 0, heard = 0, over = false, dead = false, free = null;
+  const listen = () => {
+    if(un || over || dead) return;
+    un = watchCol(p, (l) => { list = l; no = Date.now() + Math.random(); ch.postMessage({ no, list }); cb(l); },
+      (e) => { dead = true; un = null; if(free) free(); if(err) err(e); });      /* refused: another tab may do better */
+  };
+  ch.onmessage = ({ data:d }) => {
+    if(d.ask !== undefined){ if(un) ch.postMessage(!list || d.ask === no ? { no } : { no, list }); return; }
+    if(un) return;
+    heard = performance.now();
+    if(d.list && d.no !== no){ no = d.no; list = d.list; cb(d.list); }
+  };
+  const ask = () => {
+    if(un) return;
+    const at = performance.now(); ch.postMessage({ ask:no });
+    setTimeout(() => { if(heard < at) listen(); }, FEED_SILENCE);
+  };
+  const ab = new AbortController();
+  navigator.locks.request('cr.feed ' + p, { signal:ab.signal }, () => over ? null : new Promise((done) => { free = done; listen(); })).catch(() => {});
+  ask();
+  const timer = setInterval(ask, FEED_ASK);
+  return () => { over = true; clearInterval(timer); ab.abort(); if(free) free(); if(un) un(); ch.close(); };
+}
+
 /* A friendlier message than the SDK's for the errors people actually meet. */
 export function explain(err){
   const c = (err && (err.code || err.message)) || String(err);
@@ -138,12 +174,27 @@ async function makeFirestore(opts){
       const s = await F.getDocs(col(p, w));
       return s.docs.map((d) => ({ id:d.id, data:d.data() }));
     },
+    /* Without a connection the SDK answers a new listener from the page's own
+       memory, empty on a page just opened: "does not exist" then only means
+       "not known", and is not passed on - a player who reloads without network
+       was signed out by it. The metadata changes are asked for, and not passed
+       on either: without them the server's own "does not exist", when it comes
+       at last, looks like nothing new to the SDK and is never told. */
     watchDoc(p, cb, err){
-      return F.onSnapshot(ref(p), (s) => cb(s.exists() ? s.data() : null), err || console.error);
+      let last;
+      return F.onSnapshot(ref(p), { includeMetadataChanges:true }, (s) => {
+        if(!s.exists() && s.metadata.fromCache) return;
+        const d = s.exists() ? s.data() : null, j = JSON.stringify(d);
+        if(j !== last){ last = j; cb(d); }
+      }, err || console.error);
     },
     watchCol(p, cb, err, w){
-      return F.onSnapshot(col(p, w),
-        (s) => cb(s.docs.map((d) => ({ id:d.id, data:d.data() }))), err || console.error);
+      let told = false;
+      return F.onSnapshot(col(p, w), { includeMetadataChanges:true }, (s) => {
+        if(told ? !s.docChanges().length : s.empty && s.metadata.fromCache) return;
+        told = true;
+        cb(s.docs.map((d) => ({ id:d.id, data:d.data() })));
+      }, err || console.error);
     }
   };
 }
@@ -201,7 +252,8 @@ function makeLocal(opts){
   const locked = (fn) => navigator.locks && navigator.locks.request
     ? navigator.locks.request('cr.localdb', fn) : fn();
   /* the tests cut the "network": every read and write then fails the way
-     Firestore does without a connection (window.CR_OUTAGE = true) */
+     Firestore does without a connection, and the listeners fall silent
+     (window.CR_OUTAGE = true) */
   const outage = () => { if(window.CR_OUTAGE) throw { code:'unavailable', message:'simulated outage' }; };
   const mutate = (fn) => locked(async () => { await tick(); outage(); const all = read(); const r = fn(all); write(all); return r; });
 
@@ -240,13 +292,13 @@ function makeLocal(opts){
     async listCol(p, w){ await tick(); outage(); return childrenOf(read(), p, w); },
     watchDoc(p, cb){
       let last;
-      const w = () => { const v = JSON.stringify(read()[p] || null); if(v !== last){ last = v; cb(JSON.parse(v)); } };
+      const w = () => { if(window.CR_OUTAGE) return; const v = JSON.stringify(read()[p] || null); if(v !== last){ last = v; cb(JSON.parse(v)); } };
       watchers.add(w); setTimeout(w, 0);
       return () => watchers.delete(w);
     },
     watchCol(p, cb, err, wh){
       let last;
-      const w = () => { const v = JSON.stringify(childrenOf(read(), p, wh)); if(v !== last){ last = v; cb(JSON.parse(v)); } };
+      const w = () => { if(window.CR_OUTAGE) return; const v = JSON.stringify(childrenOf(read(), p, wh)); if(v !== last){ last = v; cb(JSON.parse(v)); } };
       watchers.add(w); setTimeout(w, 0);
       return () => watchers.delete(w);
     },

@@ -72,7 +72,8 @@ export const P = {
   secret:    (m, s) => 'matches/' + m + '/secrets/' + s,     /* { pass } - facilitators only */
   claims:    (m) => 'matches/' + m + '/claims',
   claim:     (m, uid) => 'matches/' + m + '/claims/' + uid,  /* { seat, pass, at } */
-  clock:     (m) => 'matches/' + m + '/clock/now',           /* { done:{seat:week}, wait:{chain:bool} } */
+  clock:     (m) => 'matches/' + m + '/clock/now',           /* { done:{seat:week}, wait:{chain:bool} } - for the players' pages */
+  room:      (m) => 'matches/' + m + '/clock/room',          /* { wait:{chain:bool} } - for the facilitators' pages: no hands, so nothing to hear at each order */
   seenAll:   (m) => 'matches/' + m + '/seen',
   seen:      (m, s) => 'matches/' + m + '/seen/' + s,        /* { lastSeen, week, name } - facilitators' view */
   code:      (s) => 'codes/' + s                              /* { match, chain, link } */
@@ -123,7 +124,11 @@ export const newPassword = () => WORDS[rndInt(WORDS.length)] + pick('23456789', 
    it; unticked (the default) it plays at its own pace. A pause holds every
    chain at the end of the week that was open when it was pressed.
 
-   The clock document, matches/{m}/clock/now:
+   Who says so. The facilitators' pages have every order: they work out up to
+   which week the room is open and write it in the match (match.openTo), which
+   every page listens to already: one write a week. The clock document,
+   matches/{m}/clock/now, is there for a room without any facilitator's page
+   open: a seat that waits looks at it now and then (play.js syncRoom).
      done.{seat}  the last week that seat has ordered (null: a bot plays it)
      wait.{chain} true: the others wait for it, false: they do not, null: removed
    A chain has closed the slowest of its human seats' weeks; a chain played
@@ -153,6 +158,11 @@ export function frontWeek(list, weeks){
   const top = Math.max.apply(null, [0].concat((list || []).map((p) => wk(p.data && p.data.weekDone, weeks))));
   return Math.min(weeks, top + 1);
 }
+/* the week the room is at, as the chains stand - whatever the pause, and "open the next week anyway" */
+export function roomWeek(match, list){
+  const weeks = weeksOf(match);
+  return Math.min(weeks, activeProgress(list).length ? syncedWeek(list, weeks) + 1 : frontWeek(list, weeks));
+}
 /* the highest week a chain may play right now (0 = nothing open) */
 export function openWeek(match, list){
   if(!match) return 0;
@@ -160,22 +170,23 @@ export function openWeek(match, list){
   /* week 1 is open to every seat once it has read its briefing; week 2
      waits for the facilitator's start */
   if(!match.started) return 1;
-  const waited = activeProgress(list).length > 0;
-  let w = Math.min(Math.max(waited ? syncedWeek(list, weeks) + 1 : frontWeek(list, weeks), match.forceWeek || 0), weeks);
+  let w = Math.min(Math.max(roomWeek(match, list), match.forceWeek || 0), weeks);
   if(match.paused && match.holdWeek) w = Math.min(w, match.holdWeek);
   return w;
 }
 /* May a seat play week w, as far as the ROOM goes? (Its own chain is the
-   engine's business.) Without any chain waited for, the match document is
-   enough: no need to listen to the clock. */
+   engine's business.) The match document is enough: without any chain waited
+   for nothing holds the seat, and with one the facilitator's page writes there
+   up to which week the room is open (openTo). list, the chains read from the
+   clock, is for a room whose facilitator's pages are all closed. */
 export function roomAllows(match, w, list){
   if(!match) return false;
   const weeks = weeksOf(match);
   if(w > weeks) return false;
   if(!match.started) return w <= 1;
   if(match.paused && match.holdWeek && w > match.holdWeek) return false;
-  if(!match.waitAny) return true;
-  return w <= openWeek(match, list);
+  if(!match.waitAny || w <= Math.max(match.openTo || 0, match.forceWeek || 0)) return true;
+  return !!(list && list.length) && w <= openWeek(match, list);
 }
 /* the week shown on the live screen: closed by every waited chain */
 export function shownWeek(match, list){

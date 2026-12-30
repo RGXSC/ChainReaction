@@ -115,8 +115,8 @@ async function boot(){
   S.onAuth((u) => {
     if(!u || u.anon){ msg('Sign in on the <a href="admin.html' + location.search + '">facilitator page</a> first, then reload.'); return; }
     S.watchDoc(P.match(m), (d) => { if(!d){ msg('This match no longer exists.'); return; } M = d; draw(); }, (e) => msg(S.explain(e)));
-    S.watchCol(P.chains(m), (l) => { chains = l.sort((a, b) => (a.data.order || 0) - (b.data.order || 0)); draw(); });
-    S.watchCol(P.ordersAll(m), (l) => { orders = {}; l.forEach((x) => { orders[x.id] = x.data; }); draw(); });
+    S.watchTogether(P.chains(m), (l) => { chains = l.sort((a, b) => (a.data.order || 0) - (b.data.order || 0)); draw(); });
+    S.watchTogether(P.ordersAll(m), (l) => { orders = {}; l.forEach((x) => { orders[x.id] = x.data; }); draw(); });
   });
 }
 const info = () => roomInfo(m, M, chains, orders);
