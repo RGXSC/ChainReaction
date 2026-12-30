@@ -5,11 +5,13 @@ reloads, the console closed and opened again. Every so often every page - player
 console, live screen - is compared with what the orders in the database say, worked
 out by the engine apart from the pages; and an order placed must never change.
 
-  python3 tests/storm.py [seeds...]           (1 min a seed; 1 2 3 4 by default)
+  python3 tests/storm.py [seeds...]           (1 min a seed; 1 2 3 6 by default)
 
 An even seed is played "strict": no second screen, the console always open, and no
 look of an idle page (play.js lookIfIdle, syncRoom) to put things right: what a page
-shows must be right by itself. The clocks of the pages go twenty times faster.
+shows must be right by itself. A seed that divides by three is played on a slow
+network: everything a page sends or hears takes up to a quarter of a second, in the
+order of the server. The clocks of the pages go twenty times faster.
 """
 import asyncio, json, random, re, sys
 from playwright.async_api import async_playwright
@@ -20,6 +22,16 @@ FAILS, ERR = [], []
 def bad(m): FAILS.append(m); print('  FAIL', m)
 # the network is back: the listeners catch up, as Firestore's do
 BACK = "(() => { window.CR_OUTAGE = false; window.dispatchEvent(new StorageEvent('storage', { key:'cr.localdb.v1' })); })()"
+# a slow network: a write takes time to arrive, its answer to come back, and what a page hears comes late, in order
+SLOW = r"""
+function __slow(I){
+  const lag = () => 20 + 230 * Math.random() ** 2, W = {}; let last = 0;
+  const later = (f) => { last = Math.max(last + .5, performance.now() + lag()); setTimeout(f, last - performance.now()); };
+  ['getDoc', 'listCol', 'setDoc', 'updateDoc', 'deleteDoc', 'batch'].forEach((k) => { W[k] = async (...a) => { await new Promise((r) => setTimeout(r, lag())); const x = await I[k](...a); await new Promise(later); return x; }; });
+  ['watchDoc', 'watchCol'].forEach((k) => { W[k] = (p, cb, err, w) => { let on = true; const un = I[k](p, (d) => later(() => { if(on) cb(d); }), err, w); return () => { on = false; un(); }; }; });
+  return new Proxy(I, { get:(o, k) => W[k] || (typeof o[k] === 'function' ? o[k].bind(o) : o[k]) });
+}
+"""
 # one seat goes through its week, if it can
 PLAY = """async (q) => { const $ = (s) => document.querySelector(s); if(window.CR.state().screen === 'brief') $('#btn-board').click(); if(window.CR.state().screen !== 'game') return;
   for(let i = 0; i < 6 && !$('#in-order') && $('#b-next'); i++) $('#b-next').click(); if($('#b-change')) $('#b-change').click(); if(!$('#in-order')) return;
@@ -34,11 +46,12 @@ TRUTH = """async ([d, m, W]) => { const E = await import('./js/engine.js'), out 
   out[c] = { bots, next:s.next, known:s.known, closed:Math.min(W, people.length ? Math.min(...people.map((j) => s.next[j] - 1)) : s.known), stock:s.links.map((l) => l.stock), back:s.links.map((l) => l.back) }; }); return out; }"""
 
 async def storm(pw, seed):
-    rnd, strict = random.Random(seed), seed % 2 == 0; srv, port = serve(); base = f'http://127.0.0.1:{port}/'; pub = ROOT / 'public'
+    rnd, strict, slow = random.Random(seed), seed % 2 == 0, seed % 3 == 0; srv, port = serve(); base = f'http://127.0.0.1:{port}/'; pub = ROOT / 'public'
     fast = lambda m: m[0] if strict and m[1].startswith('LOOK_') else f'{m[1]} = {max(1, round(int(m[2]) / F))}'
     play = re.sub(r'\b(BEAT|TICK|LOOK_\w+|CONFIRM_MS) = (\d+)', fast, (pub / 'js/play.js').read_text(encoding='utf-8')); admin = (pub / 'admin.html').read_text(encoding='utf-8').replace('}, 15000);', '}, 750);')
     br = await pw.chromium.launch(args=['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']); ctx = await br.new_context(viewport={'width':1366, 'height':768}); ctx.set_default_timeout(20000)
     await ctx.add_init_script("try{ localStorage.setItem('cr.tour.v1', '1') }catch(e){}")
+    if slow: store = (pub / 'js/store.js').read_text(encoding='utf-8').replace('? makeLocal(opts) :', '? __slow(makeLocal(opts)) :') + SLOW; await ctx.route('**/js/store.js', lambda r: r.fulfill(body=store, content_type='text/javascript; charset=utf-8'))
     await ctx.route('**/js/play.js', lambda r: r.fulfill(body=play, content_type='text/javascript; charset=utf-8')); await ctx.route('**/admin.html*', lambda r: r.fulfill(body=admin, content_type='text/html; charset=utf-8'))
     ctx.on('page', lambda p: (p.on('pageerror', lambda e: ERR.append(str(e)[:200])), p.on('console', lambda m: ERR.append('console ' + m.text[:200]) if m.type == 'error' else None)))
     ad = await ctx.new_page(); await ad.goto(base + 'admin.html'); await ad.wait_for_selector('#v-boot:not(.hidden)')
@@ -106,11 +119,11 @@ async def storm(pw, seed):
         if step % 65 == 64: await compare(f'seed {seed}, step {step}')
     if ad.is_closed(): ad = await ctx.new_page(); await ad.goto(base + 'admin.html'); await console_ready()
     await compare(f'seed {seed}, the end'); n = sum(len(o) for k, v in (await db()).items() if '/orders/' in k for o in v.values()); await br.close(); srv.shutdown()
-    print(f'  {"ok  " if not FAILS else "    "} seed {seed}{" (strict)" if strict else ""}: {STEPS} steps, {n} orders standing, every page as the orders say')
+    print(f'  {"ok  " if not FAILS else "    "} seed {seed}{" (strict)" if strict else ""}{" (slow network)" if slow else ""}: {STEPS} steps, {n} orders standing, every page as the orders say')
 
 async def main():
     async with async_playwright() as pw:
-        for seed in [int(a) for a in sys.argv[1:]] or [1, 2, 3, 4]: await storm(pw, seed)
+        for seed in [int(a) for a in sys.argv[1:]] or [1, 2, 3, 6]: await storm(pw, seed)
     if ERR: bad('page errors: ' + ' | '.join(sorted(set(ERR))[:3]))
     print('\n' + ('ALL PASSED' if not FAILS else f'{len(FAILS)} FAILED')); sys.exit(1 if FAILS else 0)
 

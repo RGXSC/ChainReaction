@@ -9,3 +9,4 @@ tools/film/work
 tools/guide/shots
 tools/guide/img
 *.part.mp4
+__pycache__
