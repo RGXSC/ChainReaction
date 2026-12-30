@@ -1,8 +1,8 @@
 """Chain Reaction, the players' intro film: the sound.
 
 The voice (work/voice-<lang>, made by voice.py) over the music, and both under the picture.
-The music is cut on the bar: its first sixteen bars, then its last sixteen and its own last chord,
-so that the film ends when the music does. It steps back while somebody speaks (and leaves the
+The music is cut on the bar, between two blocks with the same four chords: its beginning up to JOIN,
+then its last sixteen bars and its own last chord, so that the film ends when the music does. It steps back while somebody speaks (and leaves the
 middle of the spectrum, where words live, a little emptier), breathes between two sentences, and
 is itself at the very beginning and at the end.
 
@@ -15,10 +15,11 @@ import json, os, pathlib, subprocess, sys
 import numpy as np, soundfile as sf, pyloudnorm
 from scipy import signal
 from scipy.ndimage import minimum_filter1d
-from sheet import T0, BEAT, CHORD, END, at
+from sheet import LANG, at
 
 lang, TRACK, PICTURE, OUT = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3]), pathlib.Path(sys.argv[4])
 HERE = pathlib.Path(__file__).resolve().parent
+JOIN, CHORD, END = (LANG[lang][k] for k in ('JOIN', 'CHORD', 'END'))
 WORK = HERE / 'work' / ('sound-' + lang); WORK.mkdir(parents=True, exist_ok=True)
 SR = 48000
 N = int(round(round(at(END) * 30) / 30 * SR))                     # as long as the picture, to the frame
@@ -27,14 +28,14 @@ meter = pyloudnorm.Meter(SR)
 lufs = lambda x: meter.integrated_loudness(x)
 
 # ---------------------------------------------------------------- the levels, in LUFS
-VOICE, UNDER, BETWEEN, ALONE, MASTER = -17.0, -32.0, -27.0, -19.0, -16.0
+VOICE, UNDER, BETWEEN, ALONE, MASTER = -17.0, -34.5, -30.0, -20.5, -16.0
 #      the voice; the music under it; between two sentences; at the beginning and the end; the whole film
 
 # ---------------------------------------------------------------- the music
 raw = WORK / 'track.wav'
 subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', TRACK, '-ar', str(SR), '-ac', '2', '-c:a', 'pcm_f32le', str(raw)], check=True)
 M, _ = sf.read(raw)
-JOIN, BACK = 64, 256                                              # beat 64 of the film goes on with beat 256 of the track
+BACK = 256                                                        # the beat of the track that beat JOIN of the film goes on with
 assert CHORD - JOIN == 320 - BACK                                 # so that the last chord (beat 320) falls on CHORD
 
 def onset(x):
@@ -100,7 +101,7 @@ want = np.full(len(k), BETWEEN)
 want[k < said[0][0] - .12] = ALONE; want[k > said[-1][1] + .25] = ALONE
 gaps = [(e, s) for (_, e), (s, _) in zip(said, said[1:])]
 for e, s in gaps:                                                 # a short breath is not worth a wave of music
-    if s - e < .55: want[(k >= e - .01) & (k <= s + .01)] = UNDER
+    if s - e < .9: want[(k >= e - .01) & (k <= s + .01)] = UNDER
 for s, e in said: want[(k >= s - .12) & (k <= e + .12)] = UNDER
 def glide(x, down=.16, up=.55):
     out, y = np.empty_like(x), x[0]
