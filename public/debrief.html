@@ -7,26 +7,21 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230e1f3c'/%3E%3Cg fill='none' stroke='%23d4a017' stroke-width='7'%3E%3Ccircle cx='24' cy='32' r='11'/%3E%3Ccircle cx='40' cy='32' r='11'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/app.css">
 <style>
-  .wrap{ max-width:1320px; margin:0 auto; padding:18px; }
+  .wrap{ max-width:1320px; margin:0 auto; padding:18px 18px 62px; }      /* the two buttons of the presenter have the last line to themselves */
   .tabs{ display:flex; gap:8px; flex-wrap:wrap; margin:0 0 16px; }
   .tab{ flex:1 1 180px; display:flex; align-items:center; gap:10px; padding:9px 14px; border:2px solid var(--line-soft); border-radius:var(--radius);
         background:var(--surface); color:var(--ink-soft); font-weight:700; font-size:15px; cursor:pointer; min-height:48px; }
   .tab .num{ width:26px; height:26px; border-radius:50%; background:var(--line-soft); color:var(--ink-soft); display:grid; place-items:center; font-size:13px; flex:none; }
   .tab.on{ border-color:var(--accent); color:var(--ink); background:var(--accent-soft); }
   .tab.on .num{ background:var(--accent); color:#fff; }
-  .stage{ display:grid; grid-template-columns:minmax(0, 1fr) 330px; gap:18px; align-items:start; }
-  @media (max-width:1050px){ .stage{ grid-template-columns:minmax(0, 1fr); } }
-  .stage .card h2{ font-size:24px; }
-  .talk{ border-left:6px solid var(--gold); }
-  .talk h3{ font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--ink-soft); margin:0 0 8px; }
-  .talk ul{ margin:0; padding-left:18px; }
-  .talk li{ margin:0 0 10px; }
-  .big{ font-size:44px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.05; }
-  .tiles{ display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; margin:14px 0 0; }
-  .tile{ border:2px solid var(--line-soft); border-radius:var(--radius); padding:12px 14px; }
-  .tile .k{ font-size:11.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft); }
-  .tile .v{ font-size:26px; font-weight:800; font-variant-numeric:tabular-nums; }
-  .tile.hl{ border-color:var(--accent); background:var(--accent-soft); }
+  #stage > .card{ margin:0; } .why{ margin-bottom:14px; }
+  @media (max-width:600px){ #stage > .card{ overflow-x:auto; } }        /* a phone: a table too wide moves inside its card */
+  #stage .card h2{ font-size:24px; }
+  /* what goes with a chart stands beside it, and the chart takes the height of the window */
+  .beside{ display:grid; grid-template-columns:minmax(0, 1fr) 360px; gap:8px 26px; align-items:center; }
+  @media (max-width:1050px){ .beside{ grid-template-columns:minmax(0, 1fr); } }
+  #ch1, #ch2, #ch3{ min-height:1px; }      /* an empty chart lets the margins around it melt into one, and is measured too short */
+  .beside table.grid{ width:100%; } .beside table.grid th{ white-space:normal; vertical-align:bottom; line-height:1.3; }
   .hide-reveal{ display:flex; align-items:center; justify-content:center; min-height:300px; border:2px dashed var(--line); border-radius:12px;
                 background:#fafbfc; flex-direction:column; gap:14px; text-align:center; padding:20px; }
   .hide-reveal p{ font-size:20px; font-weight:700; margin:0; max-width:560px; }
@@ -39,11 +34,11 @@
   .stack .r .bar i:last-child{ border-radius:0 4px 4px 0; }
   .stack .r.ref .l{ color:var(--ink-soft); font-style:italic; }
   .stack .r.sel .l{ font-weight:800; }
-  .why{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; margin-bottom:16px; }
+  .why{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; }
   @media (max-width:900px){ .why{ grid-template-columns:1fr; } }
-  .why .card{ margin:0; }
-  .why .ic{ width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent); margin-bottom:10px; }
-  .why h3{ font-size:18px; margin:0 0 6px; }
+  .why .card{ margin:0; display:grid; grid-template-columns:44px minmax(0, 1fr); gap:3px 14px; align-items:start; align-content:start; }
+  .why .ic{ grid-row:1 / span 2; width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent); }
+  .why h3{ font-size:18px; margin:0; }
   .why p{ margin:0; color:var(--ink-soft); font-size:15px; }
   td.pos{ color:var(--good); font-weight:800; }
   td.neg{ color:var(--bad); font-weight:800; }
@@ -53,15 +48,20 @@
   select.chainsel{ width:auto; min-width:220px; min-height:36px; padding:4px 10px; background:#1d242c; color:#fff; border-color:#3b444e; }
   /* steps 2 and 3: the lines come one by one, from the customer up to the maker */
   .build{ display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; margin:0 0 10px; }
-  .build .bsteps{ display:flex; align-items:center; flex-wrap:wrap; gap:6px 4px; flex:1 1 auto; }      /* the button goes under the chips rather than the chips breaking */
+  .build .bsteps{ display:flex; align-items:center; flex-wrap:wrap; gap:6px 4px; }
   .build .bstep{ display:inline-flex; align-items:center; gap:7px; min-height:34px; padding:4px 11px; border:1.5px solid var(--line-soft); border-radius:999px;
                  background:var(--surface); color:var(--ink); font-weight:700; font-size:13.5px; cursor:pointer; }
   .build .bstep i{ display:inline-block; width:16px; height:4px; border-radius:2px; }
   .build .bstep.off{ color:var(--ink-soft); opacity:.5; border-style:dashed; }
   .build .bstep.off i{ background:var(--line) !important; }
   .build .to{ color:var(--ink-soft); font-size:13px; }
-  .build #b-more, .build #b-again{ min-height:40px; white-space:nowrap; }
-  .later{ visibility:hidden; }       /* a row or a tile whose line is not on the chart yet: its room is kept, so nothing jumps */
+  .later{ visibility:hidden; } tr.later td{ border-color:transparent; }       /* a row whose line is not on the chart yet: its room is kept, so nothing jumps */
+  /* Previous and Next, small, in the corner: a click on the page, the wheel and the arrows do the same */
+  .pager{ position:fixed; right:18px; bottom:12px; z-index:30; display:flex; gap:8px; }
+  .pager button{ min-height:38px; padding:4px 13px; font-size:14px; font-weight:700; display:inline-flex; align-items:center; gap:6px; border-radius:999px; background:var(--surface); box-shadow:0 2px 8px rgba(20,30,45,.14); }
+  .pager button:disabled{ opacity:.4; box-shadow:none; }
+  .pager svg{ width:14px; height:14px; }
+  #main{ cursor:default; }
   /* the top bar on a small laptop: the buttons keep one line, the match name gives way */
   .topnav .brand, .topnav button{ white-space:nowrap; }
   #mname{ flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -90,6 +90,10 @@
       <div class="tab" data-t="5"><span class="num">5</span>Why — and what changes it</div>
     </div>
     <div id="stage"></div>
+    <nav class="pager" aria-label="Previous and next">
+      <button type="button" id="b-prev" title="Or ←, or the wheel up"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg>Previous</button>
+      <button type="button" id="b-next" title="Or →, a click on the page, or the wheel down">Next<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3 5 5-5 5"/></svg></button>
+    </nav>
   </div>
 </main>
 
@@ -121,23 +125,68 @@ async function boot(){
 }
 const info = () => roomInfo(m, M, chains, orders);
 document.querySelectorAll('.tab').forEach((t) => t.onclick = () => { tab = Number(t.dataset.t); draw(); });
-$('chainsel').onchange = (e) => { sel = e.target.value; revealedDemand = false; draw(); };
-/* → (or PageDown, Space: a presenter's remote) moves on; in steps 2 and 3 it first adds the next
-   line, ← takes it away again - like the builds of a slide */
+$('chainsel').onchange = (e) => { sel = e.target.value; revealedDemand = false; e.target.blur(); draw(); };      /* the arrows are the presenter's again */
+/* THE DEBRIEF GOES LIKE A PRESENTATION: forward and back, page by page and, inside a page, by what it
+   keeps for later - the answer of step 1, the lines of steps 2 and 3, one at a time. The two small
+   buttons, a click anywhere on the page, the wheel of the mouse and the arrows (PageDown, Space: a
+   presenter's remote) all go through here. As in a slide show, a page opens on its first line when it
+   is reached forward, and whole when it is reached backwards. */
+const LAST_TAB = 5;
+const atStart = () => tab === 1 && !revealedDemand, atEnd = () => tab === LAST_TAB;
+function move(way){
+  if(way > 0 ? atEnd() : atStart()) return;
+  if(tab === 1 && (way > 0) !== revealedDemand){ revealedDemand = way > 0; draw(); return; }
+  if(BUILD[tab]){
+    const c = shownOf(tab) + way;
+    if(c >= 1 && c <= BUILD[tab]){ setBuild(tab, c); return; }
+  }
+  tab += way;
+  if(BUILD[tab]) build[sel + '|' + tab] = way > 0 ? 1 : BUILD[tab];
+  if(tab === 1) revealedDemand = true;
+  window.scrollTo(0, 0);
+  draw();
+}
+$('b-prev').onclick = (e) => { if(e.detail) e.target.blur(); move(-1); };
+$('b-next').onclick = (e) => { if(e.detail) e.target.blur(); move(1); };
 document.addEventListener('keydown', (e) => {
   const t = e.target;
-  if(t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return;
+  if(e.ctrlKey || e.metaKey || e.altKey || (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT'))) return;
   if(t && t.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
-  const fwd = e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ', back = e.key === 'ArrowLeft' || e.key === 'PageUp';
-  if(!fwd && !back) return;
-  if(BUILD[tab]){
-    const c = shownOf(tab);
-    if(fwd && c < BUILD[tab]){ e.preventDefault(); setBuild(tab, c + 1); return; }
-    if(back && c > 1){ e.preventDefault(); setBuild(tab, c - 1); return; }
-  }
-  if(fwd && tab < 5){ e.preventDefault(); tab++; draw(); }
-  else if(back && tab > 1){ e.preventDefault(); tab--; draw(); }
+  const way = e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ' ? 1 : e.key === 'ArrowLeft' || e.key === 'PageUp' ? -1 : 0;
+  if(way){ e.preventDefault(); move(way); }
 });
+document.addEventListener('click', (e) => {
+  if($('main').classList.contains('hidden') || e.target.closest('.topnav, .tab, button, a, select, input, label')) return;
+  if(String(window.getSelection())) return;                             /* somebody is selecting a text */
+  move(1);
+});
+/* The wheel: one step for one turn. A page taller than the window scrolls first, and only a new turn
+   of the wheel at its end moves on. A trackpad keeps sending events long after the fingers have left:
+   they belong to the same turn until they stop for a moment. */
+const wheel = { at:0, sum:0, spent:false, edge:true, until:0 };
+window.addEventListener('wheel', (e) => {
+  if(e.ctrlKey || e.metaKey || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY) || $('main').classList.contains('hidden')) return;
+  const d = e.deltaY * (e.deltaMode === 1 ? 34 : e.deltaMode === 2 ? 600 : 1), way = d > 0 ? 1 : -1;
+  const R = document.scrollingElement, left = way > 0 ? R.scrollHeight - R.clientHeight - R.scrollTop : R.scrollTop;
+  const now = performance.now();
+  if(now - wheel.at > 160 || (wheel.sum && (wheel.sum > 0) !== (d > 0))){ wheel.sum = 0; wheel.spent = false; wheel.edge = left <= 1; }
+  wheel.at = now;
+  if(left > 1 || !wheel.edge) return;
+  e.preventDefault();
+  wheel.sum += d;
+  if(now < wheel.until || !(Math.abs(d) >= 80 || (!wheel.spent && Math.abs(wheel.sum) >= 50))) return;
+  wheel.spent = true; wheel.sum = 0; wheel.until = now + 350;
+  move(way);
+}, { passive:false });
+/* the height the window leaves to a chart, everything else on the page once drawn (the chart's own
+   place is still empty): a page is read without scrolling, and the wheel is free to turn the pages */
+function heightFor(id, least){
+  const rest = document.querySelector('.wrap').getBoundingClientRect().bottom + window.scrollY, beside = $(id).parentNode.classList.contains('beside') && getComputedStyle($(id).parentNode).gridTemplateColumns.split(' ').length > 1;
+  const own = beside ? $(id).parentNode.offsetHeight : 0;              /* what stands beside the chart takes nothing from its height */
+  return Math.round(Math.max(least, own, Math.min(600, window.innerHeight - rest + own)));
+}
+let fitted = 0;
+window.addEventListener('resize', () => { clearTimeout(fitted); fitted = setTimeout(() => { lastKey = ''; draw(); }, 160); });
 
 let lastKey = '';
 function draw(){
@@ -151,6 +200,7 @@ function draw(){
     + ' — ' + esc(x.p.label) + '</option>').join('');
   if($('chainsel').innerHTML !== opts) $('chainsel').innerHTML = opts;
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', Number(t.dataset.t) === tab));
+  $('b-prev').disabled = atStart(); $('b-next').disabled = atEnd();
   const X = I.find((x) => x.c.id === sel);
   const key = JSON.stringify([tab, sel, revealedDemand, shownOf(2), shownOf(3), I.map((x) => [x.c.id, x.closed, x.c.data.name])]);
   if(key === lastKey) return;
@@ -159,10 +209,11 @@ function draw(){
   const W = weeksOf(M);
   ({ 1:step1, 2:step2, 3:step3, 4:step4, 5:step5 })[tab](X, I, W);
 }
-const stage = (main, talk) => { $('stage').innerHTML = '<div class="stage"><div class="card">' + main + '</div><div class="card talk"><h3>To discuss</h3>' + talk + '</div></div>'; };
-/* Steps 2 and 3 build their chart one line at a time, from the customer up to the maker: the
-   button or → adds the next line, ← takes the last one away. The scale is the one of the whole
-   chart from the first line on, so each new line is seen against the ones before it. */
+const stage = (main, bare) => { $('stage').innerHTML = bare ? main : '<div class="card">' + main + '</div>'; };
+/* Steps 2 and 3 build their chart one line at a time, from the customer up to the maker: Next adds
+   a line, Previous takes the last one away, a name in the bar goes straight to its line. The scale
+   is the one of the whole chart from the first line on, so each new line is seen against the ones
+   before it. */
 const BUILD = { 2:LINKS + 1, 3:LINKS };
 let build = {}, grew = null;
 const shownOf = (t) => Math.max(1, Math.min(BUILD[t], build[sel + '|' + t] || 1));
@@ -176,18 +227,12 @@ function setBuild(t, v){
 }
 const swatch = (s) => s.dash ? 'repeating-linear-gradient(90deg,' + s.color + ' 0 5px,transparent 5px 8px)' : s.color;
 function buildBar(t, series){
-  const c = shownOf(t), n = series.length;
+  const c = shownOf(t);
   return '<div class="build"><div class="bsteps">' + series.map((s, i) => (i ? '<span class="to" aria-hidden="true">→</span>' : '')
       + '<button type="button" class="bstep' + (i < c ? '' : ' off') + '" data-b="' + (i + 1) + '" title="' + esc(s.name) + '"><i style="background:'
-      + swatch(s) + '"></i>' + esc(s.label) + '</button>').join('') + '</div>'
-    + (c < n ? '<button type="button" class="primary" id="b-more" title="Or → on the keyboard (← takes it away)">Add the ' + esc(series[c].name) + ' →</button>'
-      : '<button type="button" id="b-again" title="← takes the last line away">Start again</button>') + '</div>';
+      + swatch(s) + '"></i>' + esc(s.label) + '</button>').join('') + '</div></div>';
 }
-function wireBuild(t){
-  document.querySelectorAll('.bstep').forEach((b) => { b.onclick = () => setBuild(t, Number(b.dataset.b)); });
-  if($('b-more')) $('b-more').onclick = () => setBuild(t, shownOf(t) + 1);
-  if($('b-again')) $('b-again').onclick = () => setBuild(t, 1);
-}
+function wireBuild(t){ document.querySelectorAll('.bstep').forEach((b) => { b.onclick = () => setBuild(t, Number(b.dataset.b)); }); }
 /* the lines on the chart now; a line just added draws itself */
 function built(t, series){
   const c = shownOf(t), from = grew && grew.t === t ? grew.from : c;
@@ -203,19 +248,15 @@ const ordersSeries = (X) => {
 
 /* 1. What the customers bought: kept hidden until the room has guessed */
 function step1(X, I, W){
-  const p = X.p, dem = X.sim.demand.slice(1, W + 1);
-  const lo = Math.min(...dem), hi = Math.max(...dem);
+  const p = X.p;
   stage('<h2>What the ' + esc(p.customer.toLowerCase()) + ' bought</h2><p class="muted" style="margin-top:0;">Chain ' + esc(X.c.data.name) + ' · '
     + esc(p.label) + ' · ' + W + ' weeks</p>'
     + (revealedDemand ? '<div id="ch1"></div>' + (p.story ? '<p style="font-size:18px;margin:14px 0 0;"><b>At the counter:</b> ' + esc(p.story) + '</p>' : '')
       : '<div class="hide-reveal"><p>Before we look: what do you think the ' + esc(p.customer.toLowerCase()) + ' bought, week after week?</p>'
         + '<p class="muted" style="font-size:15px;font-weight:600;">Ask the makers and the warehouses first — only the shops saw it.</p>'
-        + '<button class="primary" type="button" id="b-rev">Show what they bought</button></div>'),
-    '<ul><li>Only the ' + esc(p.names[3]) + ' saw the customers. Everyone else saw <b>orders</b>, not demand.</li>'
-    + '<li>Demand moved between <b>' + lo + '</b> and <b>' + hi + '</b> ' + esc(p.unit) + ' a week.</li>'
-    + '<li>Ask: how did it feel upstream? Most makers describe a market gone wild.</li></ul>');
+        + '<button class="primary" type="button" id="b-rev">Show what they bought</button></div>'));
   if(revealedDemand){
-    charts.push(mountChart($('ch1'), { theme:'light', weeks:W, upTo:W, height:380, series:[ordersSeries(X)[0]] }));
+    charts.push(mountChart($('ch1'), { theme:'light', weeks:W, upTo:W, height:heightFor('ch1', 260), series:[ordersSeries(X)[0]], legend:false }));
   }else $('b-rev').onclick = () => { revealedDemand = true; draw(); };
 }
 /* 2. The wave */
@@ -225,15 +266,11 @@ function step2(X, I, W){
   const rows = [3, 2, 1, 0].map((k, j) => '<tr' + (j + 1 < c ? '' : ' class="later"') + '><td><b>' + esc(p.names[k]) + '</b>' + (X.bots[k] ? ' <span class="chip amber">computer</span>' : '') + '</td><td class="n">'
     + fmt(st.links[k].maxOrder) + '</td><td class="n">' + (st.links[k].amplification == null ? '—' : '× ' + st.links[k].amplification.toFixed(1)) + '</td></tr>').join('');
   stage('<h2>What each link ordered</h2><p class="muted" style="margin-top:0;">The dashed line is what the ' + esc(p.customer.toLowerCase())
-    + ' bought; every other line, what a link ordered from the one before it.</p>' + buildBar(2, series) + '<div id="ch2"></div>'
-    + '<table class="grid" style="margin-top:14px;max-width:560px;"><thead><tr><th>Link</th><th class="n">Biggest order</th>'
+    + ' bought; every other line, what a link ordered from the one before it.</p>' + buildBar(2, series) + '<div class="beside"><div id="ch2"></div>'
+    + '<table class="grid"><thead><tr><th>Link</th><th class="n">Biggest order</th>'
     + '<th class="n" title="Spread of its orders divided by the spread of customer demand">Swing vs customers</th></tr></thead><tbody>'
-    + '<tr><td><i>' + esc(p.customer) + '</i></td><td class="n">' + fmt(st.demandMax) + '</td><td class="n">× 1.0</td></tr>' + rows + '</tbody></table>',
-    '<ul><li>The further from the customer, the bigger the swing: the <b>bullwhip effect</b>.</li>'
-    + '<li>Nobody was told to amplify. Each link reacted sensibly to what it saw: its own orders, its own stock.</li>'
-    + (st.links[0].amplification && c === BUILD[2] ? '<li>The ' + esc(p.names[0]) + '\'s orders swung <b>' + st.links[0].amplification.toFixed(1) + ' times</b> more than demand.</li>' : '')
-    + '<li>Look for the first big order of each line: who started the wave, and when?</li></ul>');
-  charts.push(mountChart($('ch2'), { theme:'light', weeks:W, upTo:X.closed, height:400, series:built(2, series), scaleFrom:series, legend:false }));
+    + '<tr><td><i>' + esc(p.customer) + '</i></td><td class="n">' + fmt(st.demandMax) + '</td><td class="n">× 1.0</td></tr>' + rows + '</tbody></table></div>');
+  charts.push(mountChart($('ch2'), { theme:'light', weeks:W, upTo:X.closed, height:heightFor('ch2', 260), series:built(2, series), scaleFrom:series, legend:false }));
   wireBuild(2);
 }
 /* 3. Net stock: stock minus backlog */
@@ -245,18 +282,14 @@ function step3(X, I, W){
     for(let w = 1; w <= X.closed; w++) v.push(X.sim.links[k].stock[w] - X.sim.links[k].back[w]);
     series.push({ name:p.names[k], label:p.short[k], color:LINK_COLORS.light[k], values:v });
   }
-  const totLost = X.st.links[3].lost, c = shownOf(3);
+  const c = shownOf(3);
   stage('<h2>Stock and backlog</h2><p class="muted" style="margin-top:0;">Above zero: ' + esc(p.unit) + ' in stock. Below zero: '
-    + esc(p.unit) + ' owed to the next link (backlog).</p>' + buildBar(3, series) + '<div id="ch3"></div>'
-    /* from the customer up to the maker, like the lines; a tile shows once its line is on the chart */
-    + '<div class="tiles">' + [3, 2, 1, 0].map((k, j) => '<div class="tile' + (j < c ? '' : ' later') + '"><div class="k">' + esc(p.short[k]) + '</div><div class="v">'
-      + fmt(X.st.links[k].maxStock) + ' <span class="small muted">max stock</span></div><div class="small">'
-      + (k === 3 && lost ? fmt(X.st.links[3].lost) + ' sales lost' : fmt(X.st.links[k].maxBack) + ' max owed') + '</div></div>').join('') + '</div>',
-    '<ul><li>First the shortage: orders grow faster than the goods can follow.</li>'
-    + '<li>Then the flood: everything ordered in the panic arrives at once — long after the need has passed.</li>'
-    + (lost && totLost ? '<li>' + fmt(totLost) + ' sales lost at the ' + esc(p.names[3]) + ': those ' + esc(String(p.customer || 'customers').toLowerCase()) + ' did not come back for them.</li>' : '')
-    + '<li>Shortage and excess, in the same chain, a few weeks apart.</li></ul>');
-  charts.push(mountChart($('ch3'), { theme:'light', weeks:W, upTo:X.closed, height:400, series:built(3, series), scaleFrom:series, minY:null, legend:false }));
+    + esc(p.unit) + ' owed to the next link (backlog).</p>' + buildBar(3, series) + '<div class="beside"><div id="ch3"></div>'
+    /* from the customer up to the maker, like the lines; a row shows once its line is on the chart */
+    + '<table class="grid"><thead><tr><th>Link</th><th class="n">Biggest stock</th><th class="n">' + (lost ? 'Biggest backlog, or sales lost' : 'Biggest backlog') + '</th></tr></thead><tbody>'
+    + [3, 2, 1, 0].map((k, j) => '<tr' + (j < c ? '' : ' class="later"') + '><td><b>' + esc(p.names[k]) + '</b>' + (X.bots[k] ? ' <span class="chip amber">computer</span>' : '') + '</td><td class="n">'
+      + fmt(X.st.links[k].maxStock) + '</td><td class="n">' + (k === 3 && lost ? fmt(X.st.links[3].lost) + ' lost' : fmt(X.st.links[k].maxBack)) + '</td></tr>').join('') + '</tbody></table></div>');
+  charts.push(mountChart($('ch3'), { theme:'light', weeks:W, upTo:X.closed, height:heightFor('ch3', 260), series:built(3, series), scaleFrom:series, minY:null, legend:false }));
   wireBuild(3);
 }
 /* 4. The bill: every chain, link by link, beside two references (levers.js) */
@@ -279,10 +312,7 @@ function step4(X, I, W){
     + bar({ label:'Calm players', total:calm, links:splitRef(p, X.closed || W, 'calm'), p }, 'ref') + '</div>'
     + '<p class="small muted" style="margin:10px 0 0;"><i>Typical players</i>: four bots that order the way people usually do in this game (Sterman, 1989), '
     + 'average of five runs. <i>Calm players</i>: the same rule of thumb, counting everything already on its way. Both on the parameters of chain '
-    + esc(X.c.data.name) + '.</p>',
-    '<ul><li>Which link paid the most? Usually the one furthest from the customer.</li>'
-    + '<li>Compare with the <b>calm</b> chain: same delays, same information, only one habit changed.</li>'
-    + '<li>The best chain is rarely the one with the cleverest link — it is the one where nobody panicked.</li></ul>');
+    + esc(X.c.data.name) + '.</p>');
 }
 /* 5. Why, and the levers - replayed by bots on this chain's parameters */
 /* "2 weeks", "1 week", "2–3 weeks" */
@@ -303,9 +333,7 @@ function step5(X, I, W){
     + rowsL.map((l) => '<tr><td><b>' + esc(l[0]) + '</b></td><td class="n">' + esc(money(l[1], p)) + '</td><td class="n ' + (l[1] <= base ? 'pos' : 'neg') + '">'
       + pct(l[1]) + '</td><td class="small muted">' + esc(l[2]) + '</td></tr>').join('')
     + '<tr><td><b>Your chain ' + esc(X.c.data.name) + '</b></td><td class="n"><b>' + esc(money(X.st.total, p)) + '</b></td><td class="n">' + pct(X.st.total)
-    + '</td><td class="small muted">As played.</td></tr></tbody></table></div>', '<ul><li>Which lever is in <b>your</b> hands tomorrow morning — and which needs the whole chain?</li>'
-    + '<li>Sharing sales data costs little; counting the pipeline costs only discipline.</li>'
-    + '<li>Shorter lead times help, but behaviour alone often matters as much.</li></ul>');
+    + '</td><td class="small muted">As played.</td></tr></tbody></table></div>', true);
 }
 const why = (ic, t, b) => '<div class="card"><div class="ic">' + icon(ic, 24) + '</div><h3>' + esc(t) + '</h3><p>' + esc(b) + '</p></div>';
 

@@ -15,7 +15,7 @@ order of the server. The clocks of the pages go twenty times faster.
 """
 import asyncio, json, random, re, sys
 from playwright.async_api import async_playwright
-from e2e import ROOT, serve
+from e2e import ROOT, SKIP_TOUR, serve
 
 F, WEEKS, STEPS = 20, 14, 200
 FAILS, ERR = [], []
@@ -50,7 +50,7 @@ async def storm(pw, seed):
     fast = lambda m: m[0] if strict and m[1].startswith('LOOK_') else f'{m[1]} = {max(1, round(int(m[2]) / F))}'
     play = re.sub(r'\b(BEAT|TICK|LOOK_\w+|CONFIRM_MS) = (\d+)', fast, (pub / 'js/play.js').read_text(encoding='utf-8')); admin = (pub / 'admin.html').read_text(encoding='utf-8').replace('}, 15000);', '}, 750);')
     br = await pw.chromium.launch(args=['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']); ctx = await br.new_context(viewport={'width':1366, 'height':768}); ctx.set_default_timeout(20000)
-    await ctx.add_init_script("try{ localStorage.setItem('cr.tour.v1', '1') }catch(e){}")
+    await ctx.add_init_script(SKIP_TOUR)
     if slow: store = (pub / 'js/store.js').read_text(encoding='utf-8').replace('? makeLocal(opts) :', '? __slow(makeLocal(opts)) :') + SLOW; await ctx.route('**/js/store.js', lambda r: r.fulfill(body=store, content_type='text/javascript; charset=utf-8'))
     await ctx.route('**/js/play.js', lambda r: r.fulfill(body=play, content_type='text/javascript; charset=utf-8')); await ctx.route('**/admin.html*', lambda r: r.fulfill(body=admin, content_type='text/html; charset=utf-8'))
     ctx.on('page', lambda p: (p.on('pageerror', lambda e: ERR.append(str(e)[:200])), p.on('console', lambda m: ERR.append('console ' + m.text[:200]) if m.type == 'error' else None)))

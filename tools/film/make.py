@@ -128,7 +128,7 @@ async def main():
             g = await ctx.new_page()
             errs = []
             g.on('pageerror', lambda e: errs.append(str(e)))
-            await g.add_init_script("try{ localStorage.setItem('cr.tour.v1', '1'); }catch(e){}")
+            await g.add_init_script("new MutationObserver(() => { const b = document.getElementById('tour-skip'); if(b) b.click(); }).observe(document, { childList:true, subtree:true });")      # the tour of week 1 has its own words
             await g.clock.install()
             await g.goto(base + 'play.html?solo'); await g.wait_for_timeout(500)
             await g.click('#solo-products button[data-p="bag"]'); await g.click('#solo-links button[data-l="2"]')

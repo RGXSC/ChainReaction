@@ -35,9 +35,11 @@ async def card(p, code):
     """the login of a card, typed on the sign-in screen"""
     await p.fill('#in-code', typed(code)); await p.click('#btn-login')
 async def board(p, name):
+    """from the briefing to the board; tells whether the tour came"""
     if await p.query_selector('#in-name'): await p.fill('#in-name', name)
     await p.click('#btn-board'); await p.wait_for_timeout(700)
-    if await p.query_selector('#tour-skip'): await p.click('#tour-skip'); await p.wait_for_timeout(300)
+    if not await p.query_selector('#tour-skip'): return False
+    await p.click('#tour-skip'); await p.wait_for_timeout(300); return True
 async def leave(p, sel='#g-signout'):
     await p.click(sel); await p.click('#b-leave'); await p.wait_for_selector('#login-card:not(.hidden)', timeout=8000); await p.wait_for_timeout(300)
 async def offered(p): return await p.inner_text('#btn-rejoin') if await p.is_visible('#again') else None
@@ -102,7 +104,7 @@ async def main():
         # another computer: another browser profile over the same (local) data
         store = await ad.evaluate("localStorage.getItem('cr.localdb.v1')")
         P1 = await ctx.new_page(); watch(P1, 'marie'); await P1.goto(base + 'play.html'); await P1.wait_for_selector('#login-card:not(.hidden)')
-        await card(P1, A + '-1'); await on_brief(P1); await board(P1, 'Marie'); await P1.wait_for_timeout(400)
+        await card(P1, A + '-1'); await on_brief(P1); check(await board(P1, 'Marie') and not await P1.is_checked('#g-fast'), 'week 1: Marie is shown around the board, and Fast is off'); await P1.wait_for_timeout(400)
         seen = (await db(ad)).get(f'matches/{m1}/seen/{A}-1'); check(bool(seen) and seen.get('name') == 'Marie', 'Marie plays the Atelier: the console knows she is there')
         store = await ad.evaluate("localStorage.getItem('cr.localdb.v1')")
         P2 = await X.new_page(); watch(P2, 'paul'); await P2.goto(base); await P2.evaluate("(v) => localStorage.setItem('cr.localdb.v1', v)", store)
@@ -118,8 +120,8 @@ async def main():
         await X.close()
 
         print('\n— one computer, another game')
-        await order(P1, 4); await P1.wait_for_timeout(300)
-        await P1.reload(); await P1.wait_for_timeout(700); check(await screen(P1) == 'game', 'a page reloaded goes straight on with its seat')
+        await P1.check('#g-fast'); await P1.wait_for_function('window.CR.state().step === 4', timeout=6000); await order(P1, 4); await P1.wait_for_timeout(300)
+        await P1.reload(); await P1.wait_for_timeout(1300); check(await screen(P1) == 'game' and await P1.is_checked('#g-fast') and not await P1.query_selector('#tour'), 'a page reloaded goes straight on with its seat: Fast as Marie left it, no second tour')
         await by_address(P1, base)
         check(await P1.is_visible('#login-card') and A.title() in (await offered(P1) or '') and 'Morning session' in (await offered(P1) or ''), 'Play on the home page: the sign-in screen, and one line to go on: "' + str(await offered(P1)) + '"')
         await P1.screenshot(path=str(OUT / '24-continue.png'))
@@ -132,10 +134,17 @@ async def main():
         accounts = {k.split('/')[-1] for k in await db(ad) if '/claims/' in k}
         mine = [k for k, v in (await db(ad)).items() if '/claims/' in k and v['seat'] in (A + '-1', two[3])]
         check(len({k.split('/')[-1] for k in mine}) < len(mine), 'and the same anonymous account: Firebase allows a hundred new ones an hour in a room')
-        await board(P1, 'Zoe'); await order(P1, 6)
+        toured = await board(P1, 'Zoe'); st0 = await state(P1); await P1.wait_for_timeout(1900); st1 = await state(P1)
+        check(toured and not await P1.is_checked('#g-fast') and st0['step'] == st1['step'] == 1, 'Zoe is shown around too, and her steps wait for her: Marie\'s Fast stayed with Marie\'s seat'); await order(P1, 6)
         d = await db(ad); check(d[f'matches/{m1}/orders/{A}']['o1'] == {'1':4} and d[f'matches/{m2}/orders/{two[0][:-2]}']['o4'] == {'1':6}, 'each order in its own game')
         await leave(P1); await card(P1, A + '-1'); await P1.wait_for_timeout(700)
-        check(await P1.is_hidden('#taken-card') and await screen(P1) in ('brief', 'game') and (await state(P1))['next'][0] == 2, 'back to the morning\'s card on the same computer: no question, the order still there')
+        check(await P1.is_hidden('#taken-card') and await screen(P1) in ('brief', 'game') and (await state(P1))['next'][0] == 2 and await P1.is_checked('#g-fast'), 'back to the morning\'s card on the same computer: no question, the order and Fast still there')
+        # the chain restarted: a new game, so the briefing, the tour and Fast off - and once more in the middle of the tour
+        restart = lambda: ad.click(f'tbody[data-c="{A}"] [data-a="reset"]')
+        await ad.bring_to_front(); await ad.click('#mlist >> text=Morning session'); await ad.wait_for_timeout(600); await restart(); await confirm(ad); await on_brief(P1)
+        await P1.click('#btn-board'); await P1.wait_for_timeout(700); shown = bool(await P1.query_selector('#tour')); await ad.wait_for_timeout(1100); await restart(); await confirm(ad); await on_brief(P1)
+        check(shown and not await P1.query_selector('#tour'), 'the chain restarted: the tour again; restarted in the middle of it, the tour makes way for the briefing')
+        check(await board(P1, 'Marie') and not await P1.is_checked('#g-fast') and await P1.is_visible('#b-next'), 'a game started again starts like a new one: shown around, Fast off')
         # a seat taken away forgets itself: the chain removed under a player who has not ordered
         await P1.close(); Q = await ctx.new_page(); watch(Q, 'removed'); await Q.goto(base + 'play.html?code=' + typed(B + '-2')); await on_brief(Q)
         await ad.bring_to_front(); await ad.click('#mlist >> text=Morning session'); await ad.wait_for_timeout(600)

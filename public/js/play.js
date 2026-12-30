@@ -52,11 +52,13 @@ const G = {
   params:null, weeks:36, bots:[false, false, false, false], seed:'',
   sim:null,
   week:0, step:1, gate:0,            /* the week on screen, its step, the last week the room let through */
-  fast:false, solo:null
+  fast:false,                        /* the Fast box: off at the start of every game, kept with the seat's own copy */
+  tourDue:false,                     /* the briefing has just been read: the board opens on the tour */
+  solo:null
 };
 let unsubs = [], unsubOrders = null, roomTimer = null, beat = null, pushTimer = null, retryTimer = null, pushing = false;
 let lastLook = 0, lookWait = LOOK_IDLE, looking = false;
-let fastTimer = null, histChart = null, endChart = null, lastWrite = 0;
+let fastTimer = null, endChart = null, lastWrite = 0;
 let saveState = 'ok', failingSince = 0, saveReason = '';
 /* the order being typed this week: what is in the field, and whether the player is on the confirmation.
    Kept here because the band is redrawn whenever the chain moves (a partner's order arrives). */
@@ -213,7 +215,7 @@ function renderBrief(){
   const ns = $('btn-newsolo'); if(ns) ns.onclick = (e) => { e.preventDefault(); newPractice(); };
 }
 $('btn-board').onclick = async () => {
-  G.briefed = true;
+  G.briefed = true; G.tourDue = true;
   if(G.mode === 'online'){
     const name = $('in-name').value.replace(/\s+/g, ' ').trim().slice(0, 24);
     if(name !== (G.name || '')){
@@ -292,12 +294,14 @@ function renderGame(sw){
   boardMove(before);
   renderHistory(shownWeek, step);
   if(playing && G.fast && step <= 3 && !tourOn) runFast();
-  /* a first visit to the board: show the player around */
-  if(!tourAsked){
-    tourAsked = true;
+  /* From the briefing to the board: the player is shown around. In week 1 every time, whoever sat
+     at this computer before; later in a game only on a computer that never showed it - for
+     somebody who joins late, not for the facilitator who opens a seat to free a room. */
+  if(G.tourDue){
+    G.tourDue = false;
     let seen = false;
     try{ seen = !!localStorage.getItem(TOUR); localStorage.setItem(TOUR, '1'); }catch(e){}
-    if(!seen) setTimeout(startTour, 500);
+    if(sw.week === 1 || !seen) setTimeout(startTour, 500);
   }
 }
 function setKpi(id, v, badIfPositive){
@@ -480,7 +484,7 @@ function runFast(){
 function stopFast(){ clearTimeout(fastTimer); fastTimer = null; }
 $('g-fast').addEventListener('change', (e) => {
   G.fast = e.target.checked;
-  try{ localStorage.setItem('cr.fast', G.fast ? '1' : ''); }catch(err){}
+  if(G.mode === 'solo') saveSolo(); else cacheLocal();
   if(!G.fast) stopFast();
   render();
 });
@@ -790,10 +794,10 @@ function countTo(el, a, b){
 }
 
 /* ============================================================== the tour */
-/* A first visit to the board: the page shows the player around, one part
-   at a time. Mechanics only - never what to do. */
+/* The first week of a game: the page shows the player around the board, one
+   part at a time. Mechanics only - never what to do. */
 const TOUR = 'cr.tour.v1';
-let tourOn = false, tourAsked = false;
+let tourOn = false, closeTour = null;
 function tourSteps(){
   const p = P_(), k = G.link, maker = k === 0, last = k === LINKS - 1;
   const T = [];
@@ -906,9 +910,12 @@ function startTour(){
     place(); setTimeout(place, 320); setTimeout(place, 650);
     root.querySelector('#tour-next').focus();
   };
-  const end = () => {
-    tourOn = false; clearInterval(demoTimer); root.remove(); document.body.style.paddingBottom = '';
+  closeTour = () => {
+    tourOn = false; closeTour = null; clearInterval(demoTimer); root.remove(); document.body.style.paddingBottom = '';
     window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); document.removeEventListener('keydown', onKey, true);
+  };
+  const end = () => {
+    if(closeTour) closeTour();
     window.scrollTo({ top:0, behavior:still() ? 'auto' : 'smooth' });
     render();
   };
@@ -925,12 +932,14 @@ function startTour(){
 }
 
 /* ---------------------------------------------------------- history */
+/* The player's own weeks, in figures. No curve: a line of orders beside a line of demand would show
+   the wave while it is being made (until the end of December 2026 it did). */
 function renderHistory(week, step){
   const p = P_(), x = G.sim.links[G.link], k = G.link, lost = p.lostSales && k === LINKS - 1;
   const last = step >= 5 ? week : week - 1;
   const det = $('hist');
   det.querySelector('summary').textContent = 'Your weeks so far' + (last > 0 ? ' (' + last + ')' : '');
-  if(!det.open){ if(histChart){ histChart.destroy(); histChart = null; } return; }
+  if(!det.open) return;
   if(last < 1){ $('hist-body').innerHTML = '<p class="muted small" style="margin:10px 0 0;">Your first week is under way.</p>'; return; }
   let rows = '';
   for(let w = last; w >= 1; w--){
@@ -940,25 +949,17 @@ function renderHistory(week, step){
       + (x.order[w] === undefined ? '—' : fmt(x.order[w])) + '</td><td>' + esc(cur(x.stock[w] * p.hold[k])) + '</td><td class="' + (short ? 'bad' : '') + '">'
       + esc(cur(short * p.back[k])) + '</td><td><b>' + esc(cur(x.cost[w])) + '</b></td></tr>';
   }
-  $('hist-body').innerHTML = '<div id="hist-chart" style="margin-top:12px;"></div><div class="histscroll"><table class="hist"><thead><tr><th>Week</th><th>'
+  $('hist-body').innerHTML = '<div class="histscroll"><table class="hist"><thead><tr><th>Week</th><th>'
     + (k === 0 ? 'Produced' : 'Received') + '</th><th>Ordered to you</th><th>' + (k === LINKS - 1 ? 'Sold' : 'Shipped') + '</th><th>Stock</th><th>'
     + (lost ? 'Lost' : 'Owed') + '</th><th>Your order</th><th>Stock cost</th><th>' + (lost ? 'Lost sales cost' : 'Backlog cost') + '</th><th>Cost</th></tr></thead><tbody>'
     + rows + '</tbody></table></div>';
-  const incSeries = [undefined], ordSeries = [undefined];
-  for(let w = 1; w <= last; w++){ incSeries.push(x.inc[w]); ordSeries.push(x.order[w]); }
-  if(histChart) histChart.destroy();
-  histChart = mountChart($('hist-chart'), { theme:'light', weeks:Math.max(last, 8), upTo:last, height:200, weekWord:'Week',
-    series:[
-      { name:k === LINKS - 1 ? 'What ' + custs() + ' asked for' : 'Ordered to you', label:'to you', color:DEMAND_COLOR.light, values:incSeries, dash:true },
-      { name:'Your orders', label:'yours', color:LINK_COLORS.light[k], values:ordSeries, width:2.5 }
-    ] });
 }
 $('hist').addEventListener('toggle', () => render());
 
 /* ================================================================ end */
 function renderEnd(){
   const p = P_(), k = G.link, st = stats(G.sim);
-  const revealed = G.mode === 'solo' || !!(G.match && G.match.revealed);
+  const solo = G.mode === 'solo', revealed = solo || !!(G.match && G.match.revealed);
   $('end-title').textContent = 'Game over';
   $('end-sub').textContent = G.weeks + ' weeks played' + (G.mode === 'online' ? ' — thank you!' : '.');
   const me = st.links[k];
@@ -978,8 +979,10 @@ function renderEnd(){
       + st.links.map((l, j) => '<div class="r' + (j === k ? ' me' : '') + '"><span class="l">' + esc(p.names[j]) + (j === k ? ' (you)' : '') + '</span>'
         + '<span class="bar"><i style="width:' + (l.cost / maxCost * 100) + '%;background:' + LINK_COLORS.light[j] + '"></i></span><span class="n">'
         + esc(cur(l.cost)) + '</span></div>').join('') + '</div></div>'
-      + '<div class="card"><h2>What everyone ordered</h2><p class="muted small" style="margin:0 0 10px;">The dashed line is what the '
-      + esc(p.customer.toLowerCase()) + ' really bought. Each link ordered from the one before it.</p><div id="end-chart"></div>'
+      /* a match: the figures only, the curves belong to the debrief, where they come one by one; a practice game has no debrief and shows them */
+      + '<div class="card"><h2>What everyone ordered</h2><p class="muted small" style="margin:0 0 10px;">'
+      + (solo ? 'The dashed line is what the ' + esc(p.customer.toLowerCase()) + ' really bought. Each link ordered from the one before it.</p><div id="end-chart"></div>'
+        : 'Each link ordered from the one before it.</p>' + endTable(st))
       + (p.story ? '<p class="small" style="margin:12px 0 0;"><b>What happened at the counter:</b> ' + esc(p.story) + '</p>' : '') + '</div>';
   }
   if(G.mode === 'solo'){
@@ -990,7 +993,7 @@ function renderEnd(){
       + ' · <button class="signout" id="btn-signout2" type="button">Sign out</button></p>';
   }
   $('end-body').innerHTML = h;
-  if(revealed){
+  if(solo){
     const series = [{ name:p.customer + ' bought', label:p.customer, color:DEMAND_COLOR.light, values:G.sim.demand, dash:true, width:2.5 }];
     for(let j = LINKS - 1; j >= 0; j--){
       series.push({ name:p.names[j] + (j === k ? ' (you)' : ''), label:p.short[j] + (j === k ? ' (you)' : ''),
@@ -999,9 +1002,19 @@ function renderEnd(){
     if(endChart) endChart.destroy();
     endChart = mountChart($('end-chart'), { theme:'light', weeks:G.weeks, upTo:G.weeks, height:320, series, weekWord:'Week' });
   }
-  const a = $('b-again'); if(a) a.onclick = () => { G.solo.orders = {}; G.solo.seed = 'solo' + Date.now().toString(36); G.seed = G.solo.seed; saveSolo(); recompute(); };
+  const a = $('b-again'); if(a) a.onclick = () => { G.fast = false; G.solo.orders = {}; G.solo.seed = 'solo' + Date.now().toString(36); G.seed = G.solo.seed; saveSolo(); recompute(); };
   const o = $('b-other'); if(o) o.onclick = newPractice;
   const so = $('btn-signout2'); if(so) so.onclick = askSignOut;
+}
+/* what the customers bought and what each link ordered, week after week, in two figures */
+function endTable(st){
+  const p = P_(), k = G.link, row = (name, vals, big, me) => {
+    const v = vals.slice(1, G.weeks + 1).filter((x) => x != null);
+    return '<tr><td>' + name + '</td><td>' + (v.reduce((a, b) => a + b, 0) / Math.max(1, v.length)).toFixed(1) + '</td><td' + (me ? ' class="mine"' : '') + '>' + fmt(big) + '</td></tr>';
+  };
+  return '<table class="hist" id="end-table" style="max-width:520px;"><thead><tr><th></th><th>Average a week</th><th>Biggest week</th></tr></thead><tbody>'
+    + row('<i>' + esc(p.customer) + ' bought</i>', G.sim.demand, st.demandMax)
+    + [3, 2, 1, 0].map((j) => row('<b>' + esc(p.names[j]) + '</b>' + (j === k ? ' (you)' : ''), G.sim.links[j].order, st.links[j].maxOrder, j === k)).join('') + '</tbody></table>';
 }
 const tile = (k, v, me) => '<div class="tile' + (me ? ' me' : '') + '"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div></div>';
 
@@ -1031,7 +1044,7 @@ function newPractice(){
 }
 function saveSolo(){
   if(!G.solo) return;
-  G.solo.briefed = G.briefed;
+  G.solo.briefed = G.briefed; G.solo.fast = G.fast;
   try{ localStorage.setItem(SOLO, JSON.stringify(G.solo)); }catch(e){}
 }
 /* the practice page alone (a preview): no links to the other pages */
@@ -1060,7 +1073,7 @@ function enterSolo(s){
   G.mode = 'solo'; G.solo = s;
   G.params = presetParams(s.product); G.weeks = s.weeks || 36; G.link = s.link;
   G.bots = [0, 1, 2, 3].map((k) => k !== s.link);
-  G.seed = s.seed; G.briefed = !!s.briefed;
+  G.seed = s.seed; G.briefed = !!s.briefed; G.fast = !!s.fast;
   G.match = { name:'Practice', started:true, weeks:G.weeks };
   try{ if(!window.CR_SOLO_ONLY) history.replaceState(null, '', location.pathname + '?solo'); }catch(e){}
   saveSolo();
@@ -1071,7 +1084,7 @@ function enterSolo(s){
 function cacheLocal(){
   if(G.mode !== 'online') return;
   try{
-    localStorage.setItem(cacheKey(G.m, G.seat), JSON.stringify({ pending:G.pending, briefed:G.briefed, name:G.name,
+    localStorage.setItem(cacheKey(G.m, G.seat), JSON.stringify({ pending:G.pending, briefed:G.briefed, fast:G.fast, name:G.name,
       resetAt:G.resetAt, match:G.match, chain:G.chain, orders:G.ordersDoc, at:Date.now() }));
     if(G.params && G.match) localStorage.setItem(LAST, JSON.stringify({ code:G.seat, at:Date.now(), game:G.match.name,
       seat:linkName(G.link) + ', chain ' + ((G.chain && G.chain.name) || cityName(G.chainId)) }));
@@ -1097,7 +1110,8 @@ function applyChain(){
     const had = G.briefed || Object.keys(G.pending).length > 0;
     G.resetAt = c.resetAt || 0;
     G.ordersDoc = {}; G.sent = {};                         /* every order of the chain was erased with it */
-    G.pending = {}; G.week = 0; G.step = 1; G.gate = 0; G.briefed = false;
+    G.pending = {}; G.week = 0; G.step = 1; G.gate = 0; G.briefed = false; G.fast = false;
+    if(closeTour) closeTour();
     try{ sessionStorage.removeItem(stepKey(G.m, G.seat)); }catch(e){}
     if(had) toast('Your facilitator restarted your chain');
   }
@@ -1113,7 +1127,7 @@ function applyChain(){
 async function enter(m, seat){
   G.mode = 'online'; G.m = m; G.seat = seat; G.chainId = chainOfSeat(seat); G.link = linkOfSeat(seat);
   const cache = readCache(m, seat) || {};
-  G.pending = cache.pending || {}; G.briefed = !!cache.briefed; G.name = cache.name || ''; G.resetAt = cache.resetAt || 0;
+  G.pending = cache.pending || {}; G.briefed = !!cache.briefed; G.fast = !!cache.fast; G.name = cache.name || ''; G.resetAt = cache.resetAt || 0;
   G.sent = {}; G.fresh = true; G.held = null;
   try{
     G.match = await S.getDoc(P.match(m));
@@ -1495,7 +1509,7 @@ window.addEventListener('pagehide', stopScan);
 
 /* ================================================================ start */
 async function start(){
-  try{ G.fast = localStorage.getItem('cr.fast') === '1'; }catch(e){}
+  try{ localStorage.removeItem('cr.fast'); }catch(e){}       /* until the end of December 2026 Fast stayed on for whoever played next on the computer */
   const url = new URLSearchParams(location.search);
   if(url.has('solo') || window.CR_SOLO_ONLY){ startSolo(); return; }
   show('login');

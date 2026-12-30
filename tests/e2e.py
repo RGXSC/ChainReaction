@@ -75,6 +75,9 @@ async def db(pg):
 async def state(pg):
     return await pg.evaluate('window.CR.state()')
 
+# for the tests that have nothing to do with it: the tour of week 1, skipped as soon as it opens
+SKIP_TOUR = "new MutationObserver(() => { const b = document.getElementById('tour-skip'); if(b) b.click(); }).observe(document, { childList:true, subtree:true });"
+
 async def week_steps(pg):
     """steps 1 to 3 of the week, if the week is open"""
     for _ in range(3):
@@ -187,9 +190,11 @@ async def main():
         first = P[f'{A}-1']
         await first.wait_for_timeout(700)
         check(await first.is_visible('#tour') and 'You run the Atelier' in await first.inner_text('#tour'),
-              'a first visit to the board: the page shows the player around')
+              'week 1: from the briefing to the board, the page shows the player around')
         shown = [s for s, pg in P.items() if await pg.query_selector('#tour')]
-        check(shown == [f'{A}-1'], 'the tour comes once on a device')
+        check(shown == list(P), 'the tour comes to every player, on the same computer too')
+        for s, pg in P.items():
+            if pg is not first: await pg.click('#tour-skip'); await pg.wait_for_timeout(120)
         await first.click('#tour-next'); await first.wait_for_timeout(400)
         await first.screenshot(path=str(OUT / '3-tour.png'))
         await first.click('#tour-skip'); await first.wait_for_timeout(400)
@@ -346,7 +351,19 @@ async def main():
         o1 = (await db(ad))[f'matches/{mid}/orders/{A}']['o1']
         check(o1.get('10') == 6, 'two screens on one seat: the first order of the week wins (6, not 33)')
         await twin.close()
+        # a seat opened in the middle of the game: the tour only on a computer that never showed it
+        came = []
+        for forget in ('', "localStorage.removeItem('cr.tour.v1');"):
+            late = await ctx.new_page(); watch(late, 'late'); await late.goto(base + '404.html')
+            await late.evaluate("(s) => { Object.keys(localStorage).filter((k) => k.startsWith('cr.seat.cache.') && k.endsWith(s)).forEach((k) => localStorage.removeItem(k)); " + forget + " }", f'{A}-1')
+            await late.goto(link(A + '-1')); await late.wait_for_selector('#screen-brief:not(.hidden)'); await late.click('#btn-board'); await late.wait_for_timeout(800)
+            came.append((await state(late))['screen'] == 'game' and bool(await late.query_selector('#tour'))); await late.close()
+        check(came == [False, True], 'in the middle of a game: no tour for the facilitator who opens a seat, a tour for somebody new to it')
         for s in [f'{A}-2', f'{A}-4', f'{B}-4']: await smart_order(P[s])
+        # the player's own weeks, at the bottom of the board: figures, no curve
+        await shop.click('#hist > summary'); await shop.wait_for_timeout(300)
+        n = await shop.evaluate("[document.querySelectorAll('#hist-body table.hist tbody tr').length, document.querySelectorAll('#hist-body svg').length, document.querySelector('#hist > summary').textContent]")
+        check(n[0] >= 9 and n[1] == 0 and f'({n[0]})' in n[2], f'"Your weeks so far": {n[0]} weeks in figures, no curve of the orders'); await shop.click('#hist > summary')
 
         print('\n— to the end')
         for w in range(11, 13):
@@ -366,6 +383,9 @@ async def main():
         await P[f'{A}-4'].wait_for_timeout(700)
         t = (await P[f'{A}-4'].inner_text('#screen-end')).lower()
         check('what everyone ordered' in t and 'what happened at the counter' in t, 'shown: the players see the whole chain, and what the customers did')
+        rows = await P[f'{A}-4'].eval_on_selector_all('#end-table tbody tr', "e => e.map((r) => [...r.children].map((c) => c.textContent))")
+        want = await P[f'{A}-4'].evaluate("(() => { const s = window.CR.G.sim, W = window.CR.G.weeks, big = (a) => Math.max(...a.slice(1, W + 1)); return [s.demand, ...[3, 2, 1, 0].map((k) => s.links[k].order)].map((a) => [(a.slice(1, W + 1).reduce((x, y) => x + y, 0) / W).toFixed(1), String(big(a))]); })()")
+        check([r[1:] for r in rows] == want and not await P[f'{A}-4'].query_selector('#screen-end svg polyline'), f'in figures, no curve: those wait for the debrief ({rows[0]}, {rows[-1]})')
         await P[f'{A}-4'].screenshot(path=str(OUT / '9-end-revealed.png'), full_page=True)
         await live.wait_for_timeout(1200)
         check(await live.is_visible('#v-waves'), 'the live screen switches to the waves once the chain is shown')
@@ -395,10 +415,10 @@ async def main():
         await deb.keyboard.press('ArrowRight'); await deb.wait_for_timeout(300)
         b = (await lines(), await hidden())
         await deb.click('.bstep[data-b="5"]'); await deb.wait_for_timeout(300)
-        c = (await lines(), await hidden(), await deb.is_visible('#b-again'))
+        c = (await lines(), await hidden())
         await deb.keyboard.press('ArrowRight'); await deb.wait_for_timeout(300)
         t3 = await deb.evaluate("document.querySelector('.tab.on').dataset.t + ':' + document.querySelectorAll('#ch3 svg polyline, #ch3 svg path').length")
-        check(a == (1, 4) and b == (2, 3) and c == (5, 0, True) and t3 == '3:1',
+        check(a == (1, 4) and b == (2, 3) and c == (5, 0) and t3 == '3:1',
               f'debrief step 2 adds its lines one by one from the customers {a} {b} {c}, then → opens step 3 on the shop alone ({t3})')
         # the results for the players, as a PDF: the match, then one page per chain
         async with deb.expect_download() as dl:
@@ -438,7 +458,9 @@ async def main():
         solo = await ctx.new_page(); watch(solo, 'solo')
         await solo.goto(base + 'play.html?solo'); await solo.wait_for_timeout(400)
         await solo.click('#solo-products button[data-p="watches"]'); await solo.click('#solo-links button[data-l="0"]')
-        await solo.click('#btn-solo-go'); await solo.wait_for_timeout(200); await solo.click('#btn-board'); await solo.wait_for_timeout(200)
+        await solo.click('#btn-solo-go'); await solo.wait_for_timeout(200); await solo.click('#btn-board'); await solo.wait_for_timeout(800)
+        check(await solo.is_visible('#tour') and not await solo.is_checked('#g-fast'), 'a practice game too opens on the tour, Fast off'); await solo.click('#tour-skip'); await solo.wait_for_timeout(200)
+        await solo.wait_for_timeout(1500); check((await state(solo))['step'] == 1, 'nothing moves by itself')
         await solo.check('#g-fast'); await solo.wait_for_timeout(3000)
         st = await state(solo)
         check(st['step'] == 4, 'fast mode plays steps 1 to 3 by itself')

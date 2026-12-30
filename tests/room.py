@@ -7,7 +7,7 @@ reloaded without network, and what the real Firebase library answers without one
 """
 import asyncio, re, sys
 from playwright.async_api import async_playwright
-from e2e import ROOT, FAILS, ERRORS, T, serve, check, watch, db, state, order, confirm
+from e2e import ROOT, SKIP_TOUR, FAILS, ERRORS, T, serve, check, watch, db, state, order, confirm
 from quota import COUNT
 
 heard = lambda p, what: p.evaluate("(w) => (window.__ops || []).filter((o) => o.k !== 'write' && o.p.includes(w)).reduce((a, o) => a + o.n, 0)", what)
@@ -23,7 +23,7 @@ async def main():
     play = re.sub(r'\b(LOOK_ROOM_ALONE|LOOK_ROOM|LOOK_IDLE|TICK) = (\d+)', lambda m: f'{m[1]} = {soon[m[1]]}', (js / 'play.js').read_text(encoding='utf-8'))
     async with async_playwright() as pw:
         br = await pw.chromium.launch(); ctx = await br.new_context(viewport={'width':1440, 'height':900})
-        await ctx.add_init_script("try{ localStorage.setItem('cr.tour.v1', '1') }catch(e){}")
+        await ctx.add_init_script(SKIP_TOUR)
         await ctx.route('**/js/store.js', lambda r: r.fulfill(body=store, content_type='text/javascript')); await ctx.route('**/js/play.js', lambda r: r.fulfill(body=play, content_type='text/javascript'))
         ad = await ctx.new_page(); watch(ad, 'console'); await ad.goto(base + 'admin.html'); await ad.wait_for_selector('#v-boot:not(.hidden)')
         for k, v in (('#bo-name', 'Roberto'), ('#bo-email', 'roberto'), ('#bo-pass', 'secret1')): await ad.fill(k, v)

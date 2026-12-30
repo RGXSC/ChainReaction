@@ -14,7 +14,7 @@ console of Sold Out on 13 November 2026 agrees with the count without them.
 """
 import asyncio, json, re, sys
 from playwright.async_api import async_playwright
-from e2e import ROOT, serve
+from e2e import ROOT, SKIP_TOUR, serve
 
 N = next((int(a) for a in sys.argv[1:] if a.isdigit()), 3); WAIT = 'wait' in sys.argv; F = 20
 MAX = dict(writes=400, reads=850) if WAIT else dict(writes=225, reads=660)      # per chain of four players, 36 weeks
@@ -57,7 +57,7 @@ async def main():
     play = patch('js/play.js', r'\b(BEAT|TICK|LOOK_\w+|CONFIRM_MS) = (\d+)', fast)
     async with async_playwright() as pw:
         br = await pw.chromium.launch(args=['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']); ctx = await br.new_context(viewport={'width':1366, 'height':768})
-        await ctx.add_init_script("try{ localStorage.setItem('cr.tour.v1', '1') }catch(e){}")
+        await ctx.add_init_script(SKIP_TOUR)
         await ctx.route('**/js/store.js', lambda r: r.fulfill(body=store, content_type='text/javascript')); await ctx.route('**/js/play.js', lambda r: r.fulfill(body=play, content_type='text/javascript'))
         A = await ctx.new_page(); await A.goto(base + '/admin.html'); await A.wait_for_selector('#v-boot:not(.hidden)')
         for k, v in (('#bo-name', 'Roberto'), ('#bo-email', 'roberto'), ('#bo-pass', 'secret123')): await A.fill(k, v)

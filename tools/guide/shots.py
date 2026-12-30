@@ -133,7 +133,8 @@ async def main():
         # the tour's fourth step: the order and its keys
         await first.click('#tour-next'); await first.click('#tour-next'); await first.click('#tour-next'); await first.wait_for_timeout(600)
         await shot(first, '08-tour')
-        await first.click('#tour-skip'); await first.wait_for_timeout(600)
+        for s in seats: await P[s].click('#tour-skip'); await P[s].wait_for_timeout(150)
+        await first.wait_for_timeout(600)
         await shot(first, '08-board-maker')
         await shot(P[f'{A}-3'], '08-board-week1')
         await shot(P[f'{A}-4'], '08-board-shop')
