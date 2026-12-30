@@ -1,12 +1,14 @@
 """Chain Reaction, the players' intro film: the sound.
 
-The voice (work/voice-<lang>, made by voice.py) over the music, and both under the picture.
+The voice (work/voice, made by voice.py) over the music, and both under the picture.
 The music is cut on the bar, between two blocks with the same four chords: its beginning up to JOIN,
 then its last sixteen bars and its own last chord, so that the film ends when the music does. It steps back while somebody speaks (and leaves the
 middle of the spectrum, where words live, a little emptier), breathes between two sentences, and
 is itself at the very beginning and at the end.
 
-  python3 sound.py en track.mp3 silent.mp4 film.mp4
+The three films have the same sound.
+
+  python3 sound.py track.mp3 silent.mp4 film.mp4 [silent-fr.mp4 film-fr.mp4 ...]
 
 The track is not in the repository: "Uplifting Corporate Challenge" (pastichio_piano_music, Pixabay),
 102 beats a minute, first beat at 0.611 s. pip: soundfile scipy pyloudnorm
@@ -15,12 +17,11 @@ import json, os, pathlib, subprocess, sys
 import numpy as np, soundfile as sf, pyloudnorm
 from scipy import signal
 from scipy.ndimage import minimum_filter1d
-from sheet import LANG, at
+from sheet import JOIN, CHORD, END, at
 
-lang, TRACK, PICTURE, OUT = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3]), pathlib.Path(sys.argv[4])
+TRACK, FILMS = sys.argv[1], [pathlib.Path(a) for a in sys.argv[2:]]
 HERE = pathlib.Path(__file__).resolve().parent
-JOIN, CHORD, END = (LANG[lang][k] for k in ('JOIN', 'CHORD', 'END'))
-WORK = HERE / 'work' / ('sound-' + lang); WORK.mkdir(parents=True, exist_ok=True)
+WORK = HERE / 'work' / 'sound'; WORK.mkdir(parents=True, exist_ok=True)
 SR = 48000
 N = int(round(round(at(END) * 30) / 30 * SR))                     # as long as the picture, to the frame
 db = lambda x: 10 ** (x / 20)
@@ -58,10 +59,10 @@ music = music[:N]
 music *= db(-23 - lufs(music))                                    # a known level to start from
 
 # ---------------------------------------------------------------- the voice
-rows = json.load(open(HERE / 'work' / ('voice-' + lang) / 'voice.json'))
+rows = json.load(open(HERE / 'work' / 'voice' / 'voice.json'))
 voice = np.zeros(N)
 for r in rows:
-    x, sr = sf.read(HERE / 'work' / ('voice-' + lang) / (r['name'] + '.wav')); x = signal.resample_poly(x, SR, sr)
+    x, sr = sf.read(HERE / 'work' / 'voice' / (r['name'] + '.wav')); x = signal.resample_poly(x, SR, sr)
     i = int(round(r['at'] * SR)); voice[i:i + len(x)] += x
 
 def shelf(x, f, gain, q=.8, kind='peak'):
@@ -133,8 +134,8 @@ rms = lambda x: 20 * np.log10(np.sqrt((x ** 2).mean()) + 1e-12)
 print(f'whole film {lufs(mix):.1f} LUFS, highest peak {20 * np.log10(np.abs(signal.resample_poly(mix, 4, 1, axis=0)).max()):.1f} dB, limiter at most {20 * np.log10(least):.1f} dB')
 print(f'while it speaks: voice {rms(voice[on]):.1f} dB, music {rms(music[on]):.1f} dB: {rms(voice[on]) - rms(music[on]):.1f} dB between them')
 
-if PICTURE.exists():
-    tmp = OUT.with_suffix('.part.mp4')
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(PICTURE), '-i', str(WORK / 'mix.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy',
+for picture, out in zip(FILMS[::2], FILMS[1::2]):
+    tmp = out.with_suffix('.part.mp4')
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(picture), '-i', str(WORK / 'mix.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy',
                     '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(tmp)], check=True)
-    os.replace(tmp, OUT); print('written', OUT)
+    os.replace(tmp, out); print('written', out)

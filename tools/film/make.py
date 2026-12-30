@@ -6,21 +6,22 @@ Film time is driven frame by frame: the page's clock is a fake one, and every
 CSS / Web animation is paused and stepped, so the film is the same on any machine.
 What is said, what is read and when: sheet.py, in beats of the music.
 
-  python3 voice.py en MODELS                                    the voice, and whether it fits
-  python3 make.py /path/to/public silent.mp4 --lang=en          the picture
-  python3 make.py /path/to/public silent.mp4 --preview          stills only (one a second), to check before a full render
-  python3 sound.py en track.mp3 silent.mp4 film.mp4             the voice over the music, and the two together
+  python3 voice.py MODELS                                            the voice, and whether it fits
+  python3 make.py /path/to/public silent-en.mp4                      the picture
+  python3 make.py /path/to/public silent-fr.mp4 --captions=fr        the same, with French captions (or it)
+  python3 make.py /path/to/public silent-fr.mp4 --captions=fr --preview    stills only (one a second), to check before a full render
+  python3 sound.py track.mp3 silent-en.mp4 film-en.mp4 silent-fr.mp4 film-fr.mp4    the voice over the music, under each picture
 """
 import asyncio, http.server, socketserver, threading, functools, pathlib, sys, os, subprocess
 from playwright.async_api import async_playwright
-from sheet import LANG, FPS, at, scene_times
+from sheet import SCENES, CUES, DO, CHORD, CAPTIONS, TWICE, ATEND, ENTER, BRIEF, FPS, at, scene_times
 
 PUBLIC = pathlib.Path(sys.argv[1]).resolve()
 OUT = pathlib.Path(sys.argv[2]).resolve()
 PREVIEW = '--preview' in sys.argv
 ONLY = [a.split('=')[1] for a in sys.argv if a.startswith('--only=')]
-LG = ([a.split('=')[1] for a in sys.argv if a.startswith('--lang=')] or ['en'])[0]
-L = LANG[LG]; CAP, CUES, DO, SCENES, CHORD = (L[k] for k in ('CAP', 'CUES', 'DO', 'SCENES', 'CHORD'))
+LG = ([a.split('=')[1] for a in sys.argv if a.startswith('--captions=')] or ['en'])[0]
+CAP = CAPTIONS[LG]
 HERE = pathlib.Path(__file__).resolve().parent
 WORK = HERE / 'work' / ('picture-' + LG); WORK.mkdir(parents=True, exist_ok=True)
 VW, VH, DSF = 1440, 810, 4 / 3
@@ -90,7 +91,7 @@ class Shot:
     """one scene: frames go to its own encoded file (or, in preview, one still a second)"""
     def __init__(self, pg, name, clock=False):
         self.pg, self.name, self.clock, self.n, self.proc = pg, name, clock, 0, None
-        self.f0, self.f1 = scene_times(LG, name)
+        self.f0, self.f1 = scene_times(name)
     async def __aenter__(self):
         if not PREVIEW:
             self.tmp = WORK / (self.name + '.part.mp4')
@@ -120,15 +121,15 @@ class Shot:
 
 def moments(name):
     """when the elements of a drawn scene appear, in seconds into the scene: a little before their word"""
-    s0 = scene_times(LG, name)[0] / FPS
+    s0 = scene_times(name)[0] / FPS
     b = lambda beat: round(at(beat) - s0, 3)
     c = lambda key, i, later=0: round(at(CUES[key][i]) + later - .08 - s0, 3)
     return {
         's-title': lambda: dict(brand=.1, name=b(0) - .16, tag=b(1), how=c('title', 1)),
         's-chain': lambda: dict({ f'n{k}': b(dict(SCENES)['s-chain'] + .8 + k / 2) for k in range(5) }, goods=c('chain', 1), orders=c('chain', 2), each=c('chain', 3)),
         's-yours': lambda: dict(mine=c('yours', 0, .45), own=c('yours', 1), share=c('yours', 2)),
-        's-costs': lambda: dict(stock=c('costs', 1), owe=c('costs', 2), twice=c('costs', 2, L['TWICE'])),
-        's-goal': lambda: dict(lowest=c('goal', 1), stock=c('goal', 1, .5), plus=c('goal', 1, .75), owe=c('goal', 1, .85), when=c('goal', 1, L['ATEND'] + .3)),
+        's-costs': lambda: dict(stock=c('costs', 1), owe=c('costs', 2), twice=c('costs', 2, TWICE)),
+        's-goal': lambda: dict(lowest=c('goal', 1), stock=c('goal', 1, .5), plus=c('goal', 1, .75), owe=c('goal', 1, .85), when=c('goal', 1, ATEND + .3)),
         's-end': lambda: dict(todo1=c('end', 1), todo2=c('end', 2), todo3=c('end', 3), last=b(CHORD) - .12),
     }[name]()
 
@@ -136,6 +137,9 @@ async def drawn(pg, name):
     """a scene of film.html, faded out over its last moments - but the last one stays: it says what to do next"""
     async with Shot(pg, name) as s:
         await pg.evaluate('([id, when]) => window.scene(id, when)', [name, moments(name)])
+        said = CAP.get(name[2:]) or []                                           # French and Italian: a caption for each piece of what is said
+        if said: await pg.evaluate("() => window.caption('')")
+        for beat, text in zip(CUES[name[2:]], said): await s.until(beat, -.06); await pg.evaluate('(t) => window.caption(t)', text)
         if name != SCENES[-1][0]:
             await s.end(before=.45); await pg.evaluate('(id) => window.sceneOut(id)', name)
         await s.end()
@@ -152,7 +156,6 @@ async def main():
         if any(want(n) for n in order if n.startswith('s-')):
             pg = await ctx.new_page()
             await pg.goto((HERE / 'film.html').as_uri()); await pg.wait_for_timeout(300)
-            await pg.evaluate('(t) => window.words(t)', L['PAGE'])
             for name in order:
                 if name.startswith('s-') and want(name): await drawn(pg, name)
             await pg.close()
@@ -179,7 +182,7 @@ async def main():
 
             async with Shot(g, 'ui-brief', clock=True) as s:
                 await veil(False); await cap(None, 'brief')
-                for (later, cards) in zip(L['BRIEF'], [(3, 4), (5, 6), (8, 9)]):         # the delays, the costs, the rules: the cards light up when they are named
+                for (later, cards) in zip(BRIEF, [(3, 4), (5, 6), (8, 9)]):         # the delays, the costs, the rules: the cards light up when they are named
                     await s.until(CUES['brief'][0], later); await light(*cards)
                 await s.end(before=.5); await veil(True); await s.end()
             await g.click('#btn-board'); await cap(None, ''); await g.clock.run_for(200)
@@ -197,7 +200,7 @@ async def main():
                 await s.until(DO['next']); await g.click('#b-next'); await cap(4, 'step4'); await spot(ACT)
                 await s.until(DO['order']); await cap(4, 'order')
                 for k in range(4): await s.until(CUES['order'][0], .1 + k * .2); await g.keyboard.press('ArrowUp')
-                await s.until(CUES['order'][0], L['ENTER']); await g.keyboard.press('Enter'); await spot(ACT)          # the panel is a little lower now
+                await s.until(CUES['order'][0], ENTER); await g.keyboard.press('Enter'); await spot(ACT)          # the panel is a little lower now
                 # and the next week
                 await s.until(DO['confirm']); await g.click('#b-confirm'); await spot(); await cap(None, 'week2')
                 await s.until(CUES['week2'][1], -.1); await cap(None, 'travel'); await spot(OUT_, IN)
