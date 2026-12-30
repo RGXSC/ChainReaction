@@ -14,7 +14,7 @@
   .tab .num{ width:26px; height:26px; border-radius:50%; background:var(--line-soft); color:var(--ink-soft); display:grid; place-items:center; font-size:13px; flex:none; }
   .tab.on{ border-color:var(--accent); color:var(--ink); background:var(--accent-soft); }
   .tab.on .num{ background:var(--accent); color:#fff; }
-  #stage > .card{ margin:0; } .why{ margin-bottom:14px; }
+  #stage > .card{ margin:0; }
   @media (max-width:600px){ #stage > .card{ overflow-x:auto; } }        /* a phone: a table too wide moves inside its card */
   #stage .card h2{ font-size:24px; }
   /* what goes with a chart stands beside it, and the chart takes the height of the window */
@@ -34,14 +34,6 @@
   .stack .r .bar i:last-child{ border-radius:0 4px 4px 0; }
   .stack .r.ref .l{ color:var(--ink-soft); font-style:italic; }
   .stack .r.sel .l{ font-weight:800; }
-  .why{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; }
-  @media (max-width:900px){ .why{ grid-template-columns:1fr; } }
-  .why .card{ margin:0; display:grid; grid-template-columns:44px minmax(0, 1fr); gap:3px 14px; align-items:start; align-content:start; }
-  .why .ic{ grid-row:1 / span 2; width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent); }
-  .why h3{ font-size:18px; margin:0; }
-  .why p{ margin:0; color:var(--ink-soft); font-size:15px; }
-  td.pos{ color:var(--good); font-weight:800; }
-  td.neg{ color:var(--bad); font-weight:800; }
   .crchart-legend{ display:flex; flex-wrap:wrap; gap:6px 16px; font-size:13px; margin:0 0 8px; }
   .crchart-legend span{ display:inline-flex; align-items:center; gap:6px; font-weight:600; }
   .crchart-legend i{ display:inline-block; width:16px; height:4px; border-radius:2px; }
@@ -87,7 +79,6 @@
       <div class="tab" data-t="2"><span class="num">2</span>What each link ordered</div>
       <div class="tab" data-t="3"><span class="num">3</span>Stock and backlog</div>
       <div class="tab" data-t="4"><span class="num">4</span>The bill</div>
-      <div class="tab" data-t="5"><span class="num">5</span>Why — and what changes it</div>
     </div>
     <div id="stage"></div>
     <nav class="pager" aria-label="Previous and next">
@@ -101,9 +92,8 @@
 import * as S from './js/store.js';
 import { P, weeksOf, esc, fmt } from './js/match.js';
 import { LINKS, money } from './js/engine.js';
-import { avgCost, splitRef, levers } from './js/levers.js';
+import { avgCost, splitRef } from './js/levers.js';
 import { resultsData, drawResults, resultsFile } from './js/results-pdf.js';
-import { icon } from './js/icons.js';
 import { mountChart, LINK_COLORS, DEMAND_COLOR } from './js/chart.js';
 import { roomInfo } from './js/room.js';
 
@@ -131,7 +121,7 @@ $('chainsel').onchange = (e) => { sel = e.target.value; revealedDemand = false; 
    buttons, a click anywhere on the page, the wheel of the mouse and the arrows (PageDown, Space: a
    presenter's remote) all go through here. As in a slide show, a page opens on its first line when it
    is reached forward, and whole when it is reached backwards. */
-const LAST_TAB = 5;
+const LAST_TAB = 4;
 const atStart = () => tab === 1 && !revealedDemand, atEnd = () => tab === LAST_TAB;
 function move(way){
   if(way > 0 ? atEnd() : atStart()) return;
@@ -207,9 +197,9 @@ function draw(){
   lastKey = key;
   charts.forEach((c) => c.destroy()); charts = [];
   const W = weeksOf(M);
-  ({ 1:step1, 2:step2, 3:step3, 4:step4, 5:step5 })[tab](X, I, W);
+  ({ 1:step1, 2:step2, 3:step3, 4:step4 })[tab](X, I, W);
 }
-const stage = (main, bare) => { $('stage').innerHTML = bare ? main : '<div class="card">' + main + '</div>'; };
+const stage = (main) => { $('stage').innerHTML = '<div class="card">' + main + '</div>'; };
 /* Steps 2 and 3 build their chart one line at a time, from the customer up to the maker: Next adds
    a line, Previous takes the last one away, a name in the bar goes straight to its line. The scale
    is the one of the whole chart from the first line on, so each new line is seen against the ones
@@ -314,29 +304,6 @@ function step4(X, I, W){
     + 'average of five runs. <i>Calm players</i>: the same rule of thumb, counting everything already on its way. Both on the parameters of chain '
     + esc(X.c.data.name) + '.</p>');
 }
-/* 5. Why, and the levers - replayed by bots on this chain's parameters */
-/* "2 weeks", "1 week", "2–3 weeks" */
-const span = (a, b) => (a === b ? String(a) : a + '–' + b) + (a === b && a === 1 ? ' week' : ' weeks');
-function step5(X, I, W){
-  const p = X.p, n = X.closed || W;
-  const L = levers(p, n), base = L.base;
-  const rowsL = L.list.map((l) => [l.label, l.cost, l.note]);
-  const pct = (v) => { const d = Math.round((v - base) / base * 100); return d === 0 ? '0%' : (d < 0 ? '−' : '+') + Math.abs(d) + '%'; };
-  stage('<div class="why">'
-    + why('clock', 'Delays', 'An order takes ' + span(Math.min(...p.info.slice(1)), Math.max(...p.info.slice(1))) + ' to be read, goods '
-      + span(Math.min(...p.ship), Math.max(...p.ship)) + ' to be made or to arrive. What you do today shows up much later.')
-    + why('envelope', 'Hidden information', 'Each link saw orders, not demand. An order of 12 can mean "customers want more" or "my neighbour is scared".')
-    + why('truck', 'What is already on its way', 'Under pressure, people forget what they have already ordered — and order it again.')
-    + '</div><div class="card"><h2>What would change the bill?</h2><p class="muted" style="margin-top:0;">The same chain (' + esc(p.label) + ', '
-    + n + ' weeks) replayed by bots, changing one thing at a time. Reference: typical players, <b>' + esc(money(base, p)) + '</b>.</p>'
-    + '<table class="grid"><thead><tr><th>Lever</th><th class="n">Cost</th><th class="n">vs typical</th><th>What changes</th></tr></thead><tbody>'
-    + rowsL.map((l) => '<tr><td><b>' + esc(l[0]) + '</b></td><td class="n">' + esc(money(l[1], p)) + '</td><td class="n ' + (l[1] <= base ? 'pos' : 'neg') + '">'
-      + pct(l[1]) + '</td><td class="small muted">' + esc(l[2]) + '</td></tr>').join('')
-    + '<tr><td><b>Your chain ' + esc(X.c.data.name) + '</b></td><td class="n"><b>' + esc(money(X.st.total, p)) + '</b></td><td class="n">' + pct(X.st.total)
-    + '</td><td class="small muted">As played.</td></tr></tbody></table></div>', true);
-}
-const why = (ic, t, b) => '<div class="card"><div class="ic">' + icon(ic, 24) + '</div><h3>' + esc(t) + '</h3><p>' + esc(b) + '</p></div>';
-
 /* The results for the players, as a PDF: one page for the match, one per chain (results-pdf.js).
    jsPDF (vendor/jspdf.umd.min.js, 420 kB) is loaded on the first click only. */
 let jspdfP = null;

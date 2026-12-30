@@ -2,7 +2,7 @@
    CHAIN REACTION — the results for the players, as a PDF (debrief, button
    "PDF for the players"). Few words, the figures of the debrief:
      page 1   the bill of every chain, how much the orders swung from the
-              customers up to the maker, what changes the bill;
+              customers up to the maker;
      then     one page per chain: what each link ordered, stock and backlog,
               the biggest order and the bill of each link.
    A4 landscape, vector only (lines, bars, text) with jsPDF's Helvetica:
@@ -13,7 +13,7 @@
    ========================================================================= */
 import { LINKS, money } from './engine.js';
 import { LINK_COLORS, DEMAND_COLOR } from './chart.js';
-import { levers, splitRef } from './levers.js';
+import { splitRef } from './levers.js';
 
 /* ---------- what goes in it ---------- */
 const mean = (a) => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
@@ -27,11 +27,6 @@ export function resultsData(I, M, W, now){
   const p0 = list.length ? list[0].p : null;
   const sameP = list.every((x) => JSON.stringify(x.p) === JSON.stringify(p0));
   const sameProduct = list.every((x) => x.p.product === (p0 && p0.product));
-  /* the levers, once per set of parameters and weeks */
-  const memo = new Map();
-  const lev = (x) => { const k = JSON.stringify([x.p, x.closed]); if(!memo.has(k)) memo.set(k, levers(x.p, x.closed)); return memo.get(k); };
-  const leverRows = list.length ? lev(list[0]).list.map((l, i) => ({ short:l.short,
-    pct:mean(list.map((x) => { const L = lev(x); return L.base > 0 ? (L.list[i].cost - L.base) / L.base : 0; })) })) : [];
   /* chains of different products are not compared: one group per product, ranked inside it,
      the product of the best chain first */
   const groups = [];
@@ -51,7 +46,7 @@ export function resultsData(I, M, W, now){
     { name:'Calm players', links:splitRef(p0, W, 'calm') }
   ].map((r) => Object.assign(r, { total:r.links.reduce((s, v) => s + v, 0) })) : [];
   const swing = [0, 1, 2, 3].map((k) => mean(list.map((x) => x.st.links[k].amplification).filter((v) => v != null)));
-  return { name:M.name || '', weeks:W, all, sameProduct, p:p0, chains, groups:groups.map((g) => ({ product:g.product, label:g.label })), refs, swing, leverRows,
+  return { name:M.name || '', weeks:W, all, sameProduct, p:p0, chains, groups:groups.map((g) => ({ product:g.product, label:g.label })), refs, swing,
     date:(now || new Date()).toLocaleDateString('en-GB', { day:'numeric', month:'long', year:'numeric' }) };
 }
 
@@ -82,13 +77,12 @@ const nameOk = (s) => { const t = pdfText(s); return t && (t.match(/\?/g) || [])
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const tint = (c, a) => c.map((v) => Math.round(v + (255 - v) * a));
 const C = { navy:hex('#0e1f3c'), gold:hex('#b8860b'), ink:hex('#12161b'), soft:hex('#5b6573'), faint:hex('#8a94a1'),
-            line:hex('#d5dbe2'), grid:hex('#e9edf1'), good:hex('#1d7a46'), bad:hex('#b42318'), panel:hex('#f4f6f8') };
+            line:hex('#d5dbe2'), grid:hex('#e9edf1'), panel:hex('#f4f6f8') };
 const LINKC = LINK_COLORS.light.map(hex), DEM = hex(DEMAND_COLOR.light);
 const PW = 297, PH = 210, ML = 14, MR = 14, XR = PW - MR;
 const NB = '\u00a0';
 const fmtN = (v) => Math.round(v).toLocaleString('fr-FR').replace(/[\u202f\u00a0 ]/g, NB);
 const xTimes = (v) => v == null ? '—' : '×' + NB + v.toFixed(1);
-const pct = (v) => { const d = Math.round(v * 100); return d === 0 ? '0%' : (d < 0 ? '–' : '+') + Math.abs(d) + '%'; };
 
 function font(doc, size, bold){ doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); }
 function txt(doc, s, x, y, o){
@@ -219,26 +213,13 @@ function pageMatch(doc, R){
     Rx, 58, { size:7.5, color:C.soft });
   const sw = [{ name:R.sameProduct ? P0.customer : 'Customers', v:1, color:DEM }]
     .concat([3, 2, 1, 0].map((k) => ({ name:R.sameProduct ? P0.names[k] : ['Maker', 'Central', 'Regional', 'Store'][k], v:R.swing[k], color:LINKC[k] })));
-  const smax = Math.max(2, ...sw.map((s) => s.v || 0)), sx = Rx + 34, sbw = XR - 14 - sx;
-  y = 64;
+  const smax = Math.max(2, ...sw.map((s) => s.v || 0)), sx = Rx + 36, sbw = XR - 14 - sx;
+  y = 66;
   sw.forEach((s) => {
-    txt(doc, fit(doc, s.name, 32, 9), Rx, y + 3.3, { size:9, color:C.ink });
-    if(s.v != null) box(doc, sx, y, Math.max(0.6, s.v / smax * sbw), 4.4, s.color);
-    txt(doc, xTimes(s.v), XR, y + 3.4, { size:9.5, bold:true, align:'right' });
-    y += 8.2;
-  });
-
-  /* what changes the bill */
-  y += 6;
-  label(doc, 'What changes the bill', Rx, y);
-  txt(doc, 'the same ' + (n > 1 ? 'games' : 'game') + ', replayed by the computer, one change at a time', Rx, y + 5, { size:7.5, color:C.soft });
-  y += 12;
-  R.leverRows.forEach((l, i) => {
-    const last = i === R.leverRows.length - 1;
-    if(last){ doc.setDrawColor(...C.line); doc.setLineWidth(0.2); doc.line(Rx, y - 3.6, XR, y - 3.6); }
-    txt(doc, l.short, Rx, y + 1.2, { size:9, bold:last, color:C.ink });
-    txt(doc, pct(l.pct), XR, y + 1.4, { size:11, bold:true, color:l.pct <= 0 ? C.good : C.bad, align:'right' });
-    y += 8;
+    txt(doc, fit(doc, s.name, 34.5, 10), Rx, y + 4.9, { size:10, color:C.ink });
+    if(s.v != null) box(doc, sx, y, Math.max(0.6, s.v / smax * sbw), 7, s.color);
+    txt(doc, xTimes(s.v), XR, y + 5, { size:11, bold:true, align:'right' });
+    y += 12.5;
   });
 }
 

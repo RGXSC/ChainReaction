@@ -1,8 +1,7 @@
 /* =========================================================================
    CHAIN REACTION — the yardsticks of the debrief, shared by the debrief page
    and the players' PDF: the same chain replayed by bots (typical players,
-   an average of five runs; calm players), and the levers that change the
-   bill, one at a time.
+   an average of five runs; calm players).
    ========================================================================= */
 import { normalize, stats, replay } from './engine.js';
 
@@ -22,8 +21,9 @@ export function splitRef(p, W, kind){
   return acc.map((v) => Math.round(v));
 }
 
-/* What would change the bill: the reference (typical players) and five levers, each the same
-   chain replayed by bots with one thing changed. label/note for the debrief, short for the PDF. */
+/* No longer used: step 5 of the debrief ("what changes it") was taken out on 30 December 2026, too hard to
+   follow in the room. Kept for one more version, because a browser may hold the former page for an hour and
+   that page asks for it: a module without this name would leave it blank. Remove it at the next update. */
 export function levers(p, n){
   const base = avgCost(p, n, 'typical');
   const fast = normalize(Object.assign({}, p, { info:p.info.map((v, k) => k === 0 ? 0 : 1) }));

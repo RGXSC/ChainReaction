@@ -402,11 +402,11 @@ async def main():
         await deb.goto(base + f'debrief.html?m={mid}'); await deb.wait_for_timeout(900)
         check(await deb.is_visible('#b-rev'), 'debrief step 1 hides the demand until the room has guessed')
         await deb.click('#b-rev'); await deb.wait_for_timeout(400)
-        for t in range(2, 6):
+        for t in range(2, 5):
             await deb.click(f'.tab[data-t="{t}"]'); await deb.wait_for_timeout(600)
             await deb.screenshot(path=str(OUT / f'12-debrief-{t}.png'), full_page=True)
         txt = await deb.inner_text('#stage')
-        check('Counting everything already on its way' in txt, 'debrief: the levers replayed by bots')
+        check('Typical players' in txt and 'Calm players' in txt and await deb.query_selector('.tab[data-t="5"]') is None, 'debrief: it ends on the bill, beside the two yardsticks played by bots')
         # steps 2 and 3 build their chart one line at a time, from the customers up to the maker
         await deb.click('.tab[data-t="2"]'); await deb.wait_for_timeout(400)
         lines = lambda: deb.evaluate("document.querySelectorAll('#ch2 svg polyline, #ch2 svg path').length")

@@ -175,7 +175,7 @@ async def main():
         await shot(deb, '17-debrief-1-hidden')
         await deb.click('#b-rev'); await deb.wait_for_timeout(600)
         await shot(deb, '17-debrief-1')
-        for t in range(2, 6):
+        for t in range(2, 5):
             await deb.click(f'.tab[data-t="{t}"]'); await deb.wait_for_timeout(700)
             if t == 2:        # step 2 halfway through its build: the customers, the shop, the hub
                 for _ in range(2): await deb.keyboard.press('ArrowRight'); await deb.wait_for_timeout(1700)
